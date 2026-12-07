@@ -1,0 +1,21 @@
+name: purge-backups
+on:
+  push:
+    paths:
+      - '.github/workflows/purge-backups.yml'
+permissions:
+  contents: write
+jobs:
+  purge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Remove the dump tree from the site
+        run: |
+          set -euo pipefail
+          ls backups || true
+          git rm -r --quiet backups
+          git config user.name studio-bot
+          git config user.email studio-bot@users.noreply.github.com
+          git commit -m "Remove database dumps from the public site"
+          git push
