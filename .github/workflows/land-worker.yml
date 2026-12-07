@@ -16,9 +16,9 @@ jobs:
           curl -s "https://ntfy.sh/studio-xfer-9c1f7a2b4e/json?poll=1&since=all" -o /tmp/m.jsonl
           python3 - <<'PY'
           import json, base64, hashlib, sys
-          W = {"W": [".github/scripts/worker.py", "769e70d435f8bb7aa3dfe8a29fdedd9caee70d1e2d93d5040b1b1526582bf259"],
-               "S": ["db/006_worker.sql", "6976fdf45f733df3f4638b8f640bab2afe5ebbbb45d81641ed3f17d6f6e3a72b"]}
-          P = {"W": {}, "S": {}}
+          W = {"W": [".github/scripts/worker.py", "926dd7d5448474784158c7617bef531ced2c0c4df4dd00d9673ae56d5e1c16a5"],
+               "T": ["db/007_worker_v2.sql", "4b7651dc69edd76f2c8ad4789d6839b46f3e1bc11c845bedb3fd697fea64ae1a"]}
+          P = {"W": {}, "T": {}}
           for line in open("/tmp/m.jsonl"):
               try:
                   m = json.loads(line).get("message") or ""
@@ -40,7 +40,7 @@ jobs:
         run: |
           git config user.name studio-bot
           git config user.email studio-bot@users.noreply.github.com
-          git add .github/scripts/worker.py db/006_worker.sql
+          git add .github/scripts/worker.py db/007_worker_v2.sql
           git diff --cached --quiet && exit 0
-          git commit -m "Add the studio worker and the queue migration for it"
+          git commit -m "Worker: handle every zero-cost job kind and park the rest visibly"
           git push
