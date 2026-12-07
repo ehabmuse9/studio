@@ -3,43 +3,27 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
   p:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: db-dump-encrypted
-          path: /tmp/art
-          run-id: 47908255202
-          github-token: ${{ github.token }}
-          repository: ${{ github.repository }}
-      - name: Audit live vs backup
+      - name: Remove the three re-seeded projects and verify
         env:
           TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           set -euo pipefail
-          ENC=$(ls /tmp/art/*.enc | head -1)
-          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:TOKEN -in "$ENC" -out /tmp/d.tgz
-          mkdir -p /tmp/bk && tar xzf /tmp/d.tgz -C /tmp/bk
           python3 - <<'PY'
-          import json, glob, os, urllib.request
+          import json, os, urllib.request
           REF = "pmasbjnnzkfrnqpolnzi"; T = os.environ["TOKEN"]
-          TB = "projects ideas script_versions scenes production_outputs creative_memory performance_entries assets asset_categories identity_assets drive_folders commands command_results migration_log job_events jobs workers profiles".split()
-          def q(sql):
-              req = urllib.request.Request("https://api.supabase.com/v1/projects/" + REF + "/database/query",
-                  data=json.dumps({"query": sql}).encode(),
+          L = "'ace34731-ef46-42ac-9872-2530e88dc8b5','7cbeca97-f4ba-43e9-95e3-dab91992253c','6223a931-b61d-476d-b8b4-751186c3160c'"
+          def q(s):
+              r = urllib.request.Request("https://api.supabase.com/v1/projects/" + REF + "/database/query",
+                  data=json.dumps({"query": s}).encode(),
                   headers={"Authorization": "Bearer " + T, "Content-Type": "application/json"}, method="POST")
-              with urllib.request.urlopen(req, timeout=60) as r:
-                  return json.loads(r.read().decode())
-          print("LIVE", json.dumps({t: q("select count(*) as c from public." + t)[0]["c"] for t in TB}))
-          bk = {}
-          for f in glob.glob("/tmp/bk/**/*.json", recursive=True):
-              try:
-                  bk[os.path.basename(f)[:-5]] = len(json.load(open(f)))
-              except Exception:
-                  pass
-          print("BACKUP", json.dumps(bk))
-          print("PROJECTS", json.dumps(q("select id,title,stage,created_at from public.projects order by created_at"), ensure_ascii=False))
+              return json.loads(urllib.request.urlopen(r, timeout=60).read().decode())
+          kids = " ".join("and not exists (select 1 from public." + t + " c where c.project_id=p.id)"
+                          for t in ["ideas", "script_versions", "scenes", "production_outputs", "commands"])
+          print("DEL", json.dumps(q("delete from public.projects p where p.id::text in (" + L + ") " + kids + " returning id,title"), ensure_ascii=False))
+          print("AFTER", json.dumps(q("select id,title from public.projects order by created_at"), ensure_ascii=False))
+          print("COUNTS", json.dumps({t: q("select count(*) as c from public." + t)[0]["c"] for t in "projects ideas script_versions scenes production_outputs commands".split()}))
           PY
