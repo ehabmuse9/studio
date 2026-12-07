@@ -245,8 +245,23 @@ function apply(rec){
   return true;
 }
 
+var chunks = new Map();
+function handleChunk(rec){
+  var g = chunks.get(rec.g);
+  if(!g){ g = {parts:new Map(), k:rec.k}; chunks.set(rec.g, g); }
+  g.parts.set(rec.i, rec.x); g.k = rec.k;
+  if(g.parts.size === g.k){
+    var s = "";
+    for(var i=0;i<g.k;i++) s += (g.parts.get(i) || "");
+    chunks.delete(rec.g);
+    try{ var o = JSON.parse(s); if(o && typeof o.id === "string") apply(o); }catch(e){}
+    return true;
+  }
+  return false;
+}
 function ingestRaw(m){
   if(!m || typeof m !== "object") return false;
+  if(m.type === "chunk" && typeof m.g === "string") return handleChunk(m);
   var ok = apply(m);
   if(ok) return true;
   return false;
@@ -298,11 +313,42 @@ function startPoll(){
 }
 
 var outbox = [];
+function bytes(s){ return new TextEncoder().encode(s).length; }
+function splitBytes(s, max){
+  var out = [], cur = "";
+  for (var i=0;i<s.length;i++){
+    var ch = s[i];
+    if(bytes(cur + ch) > max){ out.push(cur); cur = ch; }
+    else cur += ch;
+  }
+  if(cur.length) out.push(cur);
+  return out.length ? out : [s];
+}
 function post(rec){
   rec.id = rec.id || nid("r");
   rec.t = rec.t || Date.now();
   apply(rec); renderAll();
   var body = JSON.stringify(rec);
+  if(bytes(body) > 3300){
+    var gid = rec.id, parts = splitBytes(body, 2600), jobs = [];
+    for(var i=0;i<parts.length;i++){
+      jobs.push(JSON.stringify({id:gid+"-"+i, g:gid, i:i, k:parts.length, x:parts[i], t:rec.t, type:"chunk"}));
+    }
+    var sendAll = function(idx){
+      if(idx >= jobs.length) return Promise.resolve(true);
+      return fetch(BASE, {method:"POST", body:jobs[idx]}).then(function(r){
+        if(!r.ok) throw new Error("http " + r.status);
+        return sendAll(idx+1);
+      });
+    };
+    return sendAll(0).then(function(){ setSync(true); return true; }).catch(function(){
+      setSync(false);
+      outbox = outbox.concat(jobs);
+      try{ localStorage.setItem("studio_outbox", JSON.stringify(outbox)); }catch(e){}
+      toast("مفيش اتصال — الطلب محفوظ وهيتبعت لوحده");
+      return false;
+    });
+  }
   return fetch(BASE, {method:"POST", body:body}).then(function(r){
     if(!r.ok) throw new Error("http " + r.status);
     setSync(true); return true;
