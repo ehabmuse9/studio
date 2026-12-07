@@ -7,7 +7,7 @@ jobs:
   p:
     runs-on: ubuntu-latest
     steps:
-      - name: Remove the three re-seeded projects and verify
+      - name: Counts and project list
         env:
           TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
@@ -15,15 +15,13 @@ jobs:
           python3 - <<'PY'
           import json, os, urllib.request
           REF = "pmasbjnnzkfrnqpolnzi"; T = os.environ["TOKEN"]
-          L = "'ace34731-ef46-42ac-9872-2530e88dc8b5','7cbeca97-f4ba-43e9-95e3-dab91992253c','6223a931-b61d-476d-b8b4-751186c3160c'"
           def q(s):
               r = urllib.request.Request("https://api.supabase.com/v1/projects/" + REF + "/database/query",
                   data=json.dumps({"query": s}).encode(),
                   headers={"Authorization": "Bearer " + T, "Content-Type": "application/json"}, method="POST")
               return json.loads(urllib.request.urlopen(r, timeout=60).read().decode())
-          kids = " ".join("and not exists (select 1 from public." + t + " c where c.project_id=p.id)"
-                          for t in ["ideas", "script_versions", "scenes", "production_outputs", "commands"])
-          print("DEL", json.dumps(q("delete from public.projects p where p.id::text in (" + L + ") " + kids + " returning id,title"), ensure_ascii=False))
-          print("AFTER", json.dumps(q("select id,title from public.projects order by created_at"), ensure_ascii=False))
-          print("COUNTS", json.dumps({t: q("select count(*) as c from public." + t)[0]["c"] for t in "projects ideas script_versions scenes production_outputs commands".split()}))
+          print("COUNTS", json.dumps({t: q("select count(*) as c from public." + t)[0]["c"] for t in
+              "projects ideas script_versions scenes production_outputs commands jobs job_events workers migration_log".split()}))
+          print("PROJECTS", json.dumps(q("select id,title,created_at from public.projects order by created_at"), ensure_ascii=False))
+          print("MARKERS", json.dumps(q("select source, action from public.migration_log where source in ('001_seed','008_seed_once','007_worker_v2','006_worker') order by source")))
           PY
