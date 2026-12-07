@@ -10,7 +10,7 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Probe the project row and count TEST markers
+      - name: Clear TEST fields and recheck every table
         env:
           TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
@@ -19,21 +19,26 @@ jobs:
           import json, os, urllib.request
           REF = "pmasbjnnzkfrnqpolnzi"
           T = os.environ["TOKEN"]
+          F = ("script_hook", "script_body", "script_cta")
           def q(sql):
               req = urllib.request.Request(
-                  "https://api.supabase.com/v1/projects/%s/database/query" % REF,
+                  "https://api.supabase.com/v1/projects/" + REF + "/database/query",
                   data=json.dumps({"query": sql}).encode(),
                   headers={"Authorization": "Bearer " + T, "Content-Type": "application/json"},
                   method="POST")
               with urllib.request.urlopen(req, timeout=60) as r:
                   return json.loads(r.read().decode())
-          row = q("select to_jsonb(x) as j from public.projects x where id::text like '6fe29006%'")[0]["j"]
-          print("KEYS", sorted(row.keys()))
-          print("SCRIPT_HOOK", json.dumps(row.get("script_hook")))
-          hits = {k: v for k, v in row.items() if "test" in json.dumps(v, ensure_ascii=False).lower()}
-          print("FIELDS_CONTAINING_test", json.dumps(hits, ensure_ascii=False)[:1200])
+          SEL = "select to_jsonb(x) as j from public.projects x where id::text like '6fe29006%'"
+          def row():
+              r = q(SEL)[0]["j"]
+              return json.dumps({k: r.get(k) for k in F}, ensure_ascii=False)
+          print("BEFORE", row())
+          for f in F:
+              sql = "update public.projects set " + f + " = null where id::text like '6fe29006%' and " + f + " ilike '%TEST%' returning id, " + f
+              print("FIX", f, json.dumps(q(sql)))
+          print("AFTER", row())
           for t in ["projects","ideas","script_versions","scenes","production_outputs",
                     "creative_memory","performance_entries","assets","commands","command_results"]:
-              n = q("select count(*) as c from public.%s x where to_jsonb(x)::text ilike '%%TEST%%'" % t)
-              print("UPPER_TEST", t, n[0]["c"])
+              n = q("select count(*) as c from public." + t + " x where to_jsonb(x)::text ilike '%test%'")
+              print("ANY_test", t, n[0]["c"])
           PY
