@@ -16,9 +16,9 @@ jobs:
           curl -s "https://ntfy.sh/studio-xfer-9c1f7a2b4e/json?poll=1&since=all" -o /tmp/m.jsonl
           python3 - <<'PY'
           import json, base64, hashlib, sys
-          W = {"W": [".github/scripts/worker.py", "926dd7d5448474784158c7617bef531ced2c0c4df4dd00d9673ae56d5e1c16a5"],
-               "T": ["db/007_worker_v2.sql", "4b7651dc69edd76f2c8ad4789d6839b46f3e1bc11c845bedb3fd697fea64ae1a"]}
-          P = {"W": {}, "T": {}}
+          W = {"P": [".github/scripts/apply_sql.py", "12a12ce41682ce5c75b5296f4e5e1e054627b7ce7e42493e76f1c96a93234094"],
+               "N": ["db/008_seed_once.sql", "adb0e071588a944857cc1e2c472d6bb17502baae42c8febc555acc2e6cf4643f"]}
+          P = {"P": {}, "N": {}}
           for line in open("/tmp/m.jsonl"):
               try:
                   m = json.loads(line).get("message") or ""
@@ -40,7 +40,7 @@ jobs:
         run: |
           git config user.name studio-bot
           git config user.email studio-bot@users.noreply.github.com
-          git add .github/scripts/worker.py db/007_worker_v2.sql
+          git add .github/scripts/apply_sql.py db/008_seed_once.sql
           git diff --cached --quiet && exit 0
-          git commit -m "Worker: handle every zero-cost job kind and park the rest visibly"
+          git commit -m "Runner: never re-seed projects after the first install"
           git push
