@@ -20,17 +20,15 @@ jobs:
           TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           set -euo pipefail
-          ls -l /tmp/art
           ENC=$(ls /tmp/art/*.enc | head -1)
           openssl enc -d -aes-256-cbc -pbkdf2 -pass env:TOKEN -in "$ENC" -out /tmp/d.tgz
           mkdir -p /tmp/bk && tar xzf /tmp/d.tgz -C /tmp/bk
-          ls -R /tmp/bk | head -30
           python3 - <<'PY'
           import json, glob
           for f in glob.glob("/tmp/bk/**/projects.json", recursive=True):
               rows = json.load(open(f))
-              print("BACKUP_ROWS", len(rows))
+              print("BACKUP_FILE", f, "ROWS", len(rows))
               for r in rows:
                   if str(r.get("id", "")).startswith("6fe29006"):
-                      print("PRETEST", json.dumps(r, ensure_ascii=False)[:1600])
+                      print("PRETEST", json.dumps(r, ensure_ascii=False))
           PY
