@@ -53,3 +53,12 @@ where not exists (select 1 from public.migration_log where source = '006_worker'
 grant execute on function public.is_worker_session() to service_role;
 grant execute on function public.claim_jobs(text, integer, text[]) to service_role;
 grant execute on function public.heartbeat_job(uuid, text) to service_role;
+
+-- the worker authenticates as service_role; it needs exactly the tables it uses
+grant select, insert, update on public.workers, public.jobs to service_role;
+grant select, insert on public.job_events to service_role;
+grant usage, select on all sequences in schema public to service_role;
+grant select on public.projects, public.assets, public.identity_assets,
+  public.ideas, public.script_versions, public.scenes, public.production_outputs,
+  public.creative_memory, public.performance_entries, public.migration_log,
+  public.commands, public.command_results to service_role;
