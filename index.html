@@ -432,8 +432,11 @@ function renderAssets(){
   if(!list.length){ $("assetList").innerHTML = '<div class="empty">مفيش نتايج</div>'; return; }
   $("assetList").innerHTML = list.slice(0,200).map(function(a){
     var tags = (a.tags||[]).slice(0,6).map(function(t){ return '<span class="chip">#'+esc(t)+'</span>'; }).join("");
-    return '<div class="it"><div class="body"><div class="nm">'+esc(a.name)+'</div>'+
-      '<div class="meta">'+esc(a.cat||"")+(a.lic?' · '+esc(a.lic):'')+'</div>'+
+    var parts = String(a.name||"").split(" - ");
+    var ar = parts.length>1 ? parts[0] : (a.cat||"");
+    var en = parts.length>1 ? parts.slice(1).join(" - ") : (a.name||"");
+    return '<div class="it"><div class="body"><div class="nm" dir="ltr" style="text-align:right">'+esc(en)+'</div>'+
+      '<div class="meta" dir="rtl">'+esc(ar)+(a.lic?' · '+esc(a.lic):'')+'</div>'+
       '<div class="chips">'+tags+'</div></div>'+
       (a.url?'<a class="btn sm" href="'+esc(a.url)+'" target="_blank" rel="noopener">تنزيل ↗</a>':'')+'</div>';
   }).join("");
