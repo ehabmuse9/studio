@@ -15,7 +15,7 @@ jobs:
           run-id: 47908255202
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-      - name: Read the pre-test project row from the encrypted backup
+      - name: Compare the backup row with the live row
         env:
           TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
@@ -24,11 +24,21 @@ jobs:
           openssl enc -d -aes-256-cbc -pbkdf2 -pass env:TOKEN -in "$ENC" -out /tmp/d.tgz
           mkdir -p /tmp/bk && tar xzf /tmp/d.tgz -C /tmp/bk
           python3 - <<'PY'
-          import json, glob
+          import json, glob, os, urllib.request
+          REF = "pmasbjnnzkfrnqpolnzi"
           for f in glob.glob("/tmp/bk/**/projects.json", recursive=True):
-              rows = json.load(open(f))
-              print("BACKUP_FILE", f, "ROWS", len(rows))
-              for r in rows:
+              for r in json.load(open(f)):
                   if str(r.get("id", "")).startswith("6fe29006"):
-                      print("PRETEST", json.dumps(r, ensure_ascii=False))
+                      print("BACKUP", json.dumps(r, ensure_ascii=False))
+          sql = "select to_jsonb(x) as j from public.projects x where id::text like '6fe29006%'"
+          req = urllib.request.Request(
+              "https://api.supabase.com/v1/projects/" + REF + "/database/query",
+              data=json.dumps({"query": sql}).encode(),
+              headers={"Authorization": "Bearer " + os.environ["TOKEN"],
+                       "Content-Type": "application/json"}, method="POST")
+          with urllib.request.urlopen(req, timeout=60) as resp:
+              live = json.loads(resp.read().decode())[0]["j"]
+          print("LIVE", json.dumps(live, ensure_ascii=False))
+          keys = ["title", "seed", "tags", "stage", "win", "link", "perf", "script_hook", "script_body", "script_cta", "legacy_id"]
+          print("DIFF", json.dumps({k: [live.get(k), json.load(open(glob.glob('/tmp/bk/**/projects.json', recursive=True)[0]))[0].get(k)] for k in keys}, ensure_ascii=False))
           PY
