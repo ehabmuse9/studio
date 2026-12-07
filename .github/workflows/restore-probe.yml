@@ -7,7 +7,7 @@ jobs:
   p:
     runs-on: ubuntu-latest
     steps:
-      - name: Counts and project list
+      - name: Counts and job evidence
         env:
           TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
@@ -22,6 +22,9 @@ jobs:
               return json.loads(urllib.request.urlopen(r, timeout=60).read().decode())
           print("COUNTS", json.dumps({t: q("select count(*) as c from public." + t)[0]["c"] for t in
               "projects ideas script_versions scenes production_outputs commands jobs job_events workers migration_log".split()}))
-          print("PROJECTS", json.dumps(q("select id,title,created_at from public.projects order by created_at"), ensure_ascii=False))
-          print("MARKERS", json.dumps(q("select source, action from public.migration_log where source in ('001_seed','008_seed_once','007_worker_v2','006_worker') order by source")))
+          print("PROJECTS", json.dumps(q("select id,title from public.projects order by created_at"), ensure_ascii=False))
+          print("JOBS", json.dumps(q("select id,kind,status,command_id,project_id,left(coalesce(error,''),80) as err from public.jobs order by created_at desc limit 10"), ensure_ascii=False))
+          print("EVENTS", json.dumps(q("select job_id,event,payload,created_at from public.job_events order by created_at desc limit 10"), ensure_ascii=False))
+          print("RESULTS", json.dumps(q("select job_id,left(result::text,100) as r from public.command_results order by created_at desc limit 6"), ensure_ascii=False))
+          print("MEMCOLS", json.dumps(q("select column_name from information_schema.columns where table_name='creative_memory' order by ordinal_position")))
           PY
