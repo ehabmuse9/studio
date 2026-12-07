@@ -1,0 +1,41 @@
+name: ensure-user
+on:
+  push:
+    paths:
+      - '.github/workflows/ensure-user.yml'
+jobs:
+  ensure:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ensure his login
+        env:
+          PAT: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          R = "pmasbjnnzkfrnqpolnzi"
+          E = "ehabmuse9@gmail.com"
+          def call(u, m="GET", b=None, h=None):
+              d = json.dumps(b).encode() if b else None
+              r = urllib.request.Request(u, data=d, method=m, headers=h or {"Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(r, timeout=60) as x:
+                      t = x.read().decode()
+                      return x.status, (json.loads(t) if t.strip() else {})
+              except urllib.error.HTTPError as e:
+                  return e.code, {"error": e.read().decode()[:200]}
+          st, ks = call("https://api.supabase.com/v1/projects/%s/api-keys?reveal=true" % R, h={"Authorization": "Bearer " + os.environ["PAT"]})
+          if st != 200:
+              print("::error::keys %s" % st)
+              raise SystemExit(1)
+          s = [k.get("api_key") for k in ks if "service_role" in ((k.get("name") or "") + (k.get("type") or ""))][0]
+          A = {"apikey": s, "Authorization": "Bearer " + s, "Content-Type": "application/json"}
+          B = "https://%s.supabase.co/auth/v1/admin/users" % R
+          st, L = call(B + "?per_page=200", h=A)
+          us = L.get("users", []) if isinstance(L, dict) else []
+          if not any((u.get("email") or "").lower() == E for u in us):
+              st, c = call(B, "POST", {"email": E, "email_confirm": True}, A)
+              print("create:", st, {k: c.get(k) for k in ("id", "email", "email_confirmed_at", "code", "msg", "error")})
+          st, L = call(B + "?per_page=200", h=A)
+          print("after:", [(u.get("email"), u.get("id")) for u in L.get("users", [])])
+          PY
