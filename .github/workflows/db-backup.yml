@@ -9,6 +9,10 @@ name: db-backup
 on:
   schedule:
     - cron: '17 3 * * *'
+  push:
+    paths:
+      - '.github/workflows/db-backup.yml'
+      - 'db/**'
   workflow_dispatch:
 
 permissions:
