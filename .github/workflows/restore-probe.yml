@@ -1,0 +1,41 @@
+name: restore-probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read the pre-test project row from the encrypted backup
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GH: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.request, zipfile, subprocess, tarfile
+          tok = os.environ["TOKEN"]; gh = os.environ["GH"]; repo = os.environ["REPO"]
+          def api(u, raw=False):
+              r = urllib.request.Request(u, headers={"Authorization": "Bearer " + gh,
+                                                     "Accept": "application/vnd.github+json"})
+              d = urllib.request.urlopen(r, timeout=180).read()
+              return d if raw else json.loads(d)
+          arts = api("https://api.github.com/repos/" + repo + "/actions/artifacts?name=db-dump-encrypted&per_page=20")["artifacts"]
+          for a in arts:
+              print("ART", a["id"], a["created_at"], a.get("expired"))
+          a = sorted(arts, key=lambda x: x["created_at"])[0]
+          open("/tmp/a.zip", "wb").write(api(a["archive_download_url"], True))
+          zipfile.ZipFile("/tmp/a.zip").extractall("/tmp/art")
+          enc = [f for f in os.listdir("/tmp/art") if f.endswith(".enc")][0]
+          subprocess.run(["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-pass", "env:TOKEN",
+                          "-in", "/tmp/art/" + enc, "-out", "/tmp/d.tgz"], check=True)
+          tarfile.open("/tmp/d.tgz").extractall("/tmp/bk")
+          for root, _, files in os.walk("/tmp/bk"):
+              if "projects.json" in files:
+                  for r in json.load(open(os.path.join(root, "projects.json"))):
+                      if str(r.get("id", "")).startswith("6fe29006"):
+                          print("PRETEST", json.dumps(r, ensure_ascii=False)[:1600])
+          PY
