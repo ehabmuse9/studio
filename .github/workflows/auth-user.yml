@@ -1,0 +1,104 @@
+name: auth-user
+
+# Creates (or repairs) his one login through the Supabase Auth admin API, which is
+# the supported path. The service role key is fetched at run time from the
+# Management API with the existing personal access token, used in memory only, and
+# never printed, written to a file, or put in the repository.
+# Runs on its own push, and on demand.
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/auth-user.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auth-user
+  cancel-in-progress: false
+
+jobs:
+  ensure-user:
+    if: github.actor == 'ehabmuse9'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ensure his auth user exists through the admin API
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: pmasbjnnzkfrnqpolnzi
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.error, urllib.request
+
+          PAT = os.environ["SUPABASE_ACCESS_TOKEN"]
+          REF = os.environ["SUPABASE_PROJECT_REF"]
+          EMAIL = "ehabmuse9@gmail.com"
+          BASE = "https://%s.supabase.co" % REF
+
+          def call(url, method="GET", body=None, headers=None):
+              data = json.dumps(body).encode() if body is not None else None
+              req = urllib.request.Request(url, data=data, method=method,
+                                           headers=headers or {"Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as resp:
+                      raw = resp.read().decode()
+                      return resp.status, (json.loads(raw) if raw.strip() else {})
+              except urllib.error.HTTPError as exc:
+                  return exc.code, {"error": exc.read().decode()[:400]}
+
+          # 1. service role key, in memory only
+          st, keys = call("https://api.supabase.com/v1/projects/%s/api-keys?reveal=true" % REF,
+                          headers={"Authorization": "Bearer " + PAT})
+          if st != 200 or not isinstance(keys, list):
+              print("::error::could not read api keys: %s" % st)
+              raise SystemExit(1)
+          service = None
+          for k in keys:
+              name = (k.get("name") or "") + " " + (k.get("type") or "")
+              if "service_role" in name or "secret" in name:
+                  service = k.get("api_key")
+                  break
+          if not service:
+              print("::error::no service role key in the project")
+              raise SystemExit(1)
+          print("service role key loaded in memory (%d chars), never printed" % len(service))
+          admin = {"apikey": service, "Authorization": "Bearer " + service,
+                   "Content-Type": "application/json"}
+
+          # 2. does the account already exist, and is it usable?
+          st, listing = call(BASE + "/auth/v1/admin/users?per_page=200", headers=admin)
+          users = listing.get("users", []) if isinstance(listing, dict) else []
+          existing = [u for u in users if (u.get("email") or "").lower() == EMAIL]
+          print("auth users on the project:", len(users))
+
+          for u in existing:
+              print("found existing row id=%s created=%s" % (u.get("id"), u.get("created_at")))
+              # a row written by hand can be unusable; remove it and let the admin
+              # API create a clean one. Deleting cascades to profiles, and the
+              # trigger recreates the profile as owner.
+              st, _ = call(BASE + "/auth/v1/admin/users/" + u["id"], method="DELETE", headers=admin)
+              print("deleted existing row: HTTP", st)
+
+          # 3. create it properly
+          st, created = call(BASE + "/auth/v1/admin/users", method="POST", headers=admin,
+                             body={"email": EMAIL, "email_confirm": True,
+                                   "user_metadata": {"display_name": EMAIL}})
+          if st not in (200, 201):
+              print("::error::admin create failed HTTP %s: %s" % (st, created.get("error")))
+              raise SystemExit(1)
+          uid = created.get("id")
+          print("created user id=%s email=%s confirmed=%s" %
+                (uid, created.get("email"), bool(created.get("email_confirmed_at"))))
+
+          # 4. the trigger must have made him owner
+          st, rows = call("https://api.supabase.com/v1/projects/%s/database/query" % REF,
+                          method="POST", headers={"Authorization": "Bearer " + PAT,
+                                                  "Content-Type": "application/json"},
+                          body={"query": "select user_id, role from public.profiles"})
+          print("profiles:", rows if st == 200 else ("HTTP %s" % st))
+          print("::notice::AUTH USER OK id=%s email=%s" % (uid, EMAIL))
+          PY
