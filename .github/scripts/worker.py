@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
-"""Studio worker. Claims queued jobs from the studio queue and runs the kinds
-that need no browser. Every job gets a real terminal state and a job_events log.
-Kinds that need a browser session are never claimed; they stay queued."""
+"""Studio worker.
+
+Consumes the queue the site writes (public.commands), turns each command into a
+job, runs every job kind that needs no browser and no money, and parks the rest
+in a visible state with the reason recorded on the job and on the command.
+Nothing is skipped silently: every job ends in a terminal or parked state, with
+a job_events trail.
+
+Runs inside GitHub Actions with SUPABASE_ACCESS_TOKEN in the environment only.
+"""
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -14,11 +22,22 @@ PAT = os.environ["SUPABASE_ACCESS_TOKEN"]
 WORKER_ID = os.environ.get("WORKER_ID", "gh-actions-worker")
 BASE = "https://%s.supabase.co" % REF
 
-# kinds this worker refuses: they need a logged-in browser (Flow, Muse, voice)
-BROWSER_KINDS = ["flow", "flow_video", "flow_keyframe", "muse", "muse_keyframe",
-                 "browser", "voice", "voice_clone", "publish", "upload"]
-CAPABILITIES = ["file_check", "status_update", "backup_manifest", "scheduled"]
-HANDLED = ["file_check", "status_update", "backup_manifest"]
+BROWSER_KINDS = {"flow", "stills", "muse", "muse_keyframe", "flow_keyframe",
+                 "browser", "image", "video", "keyframe"}
+MONEY_KINDS = {"publish", "voice", "upload", "spend", "credit"}
+
+BROWSER_REASON = ("needs an open browser session (Google Flow / Muse). "
+                  "The worker never opens a browser, so this waits for a browser run.")
+MONEY_REASON = ("needs his approval first: it publishes to his account or spends credits. "
+                "Nothing is spent or published automatically.")
+
+CAPABILITIES = ["idea", "critique", "polish", "file_check", "status_update",
+                "backup_manifest", "housekeeping"]
+HANDLED = CAPABILITIES
+
+# words that must never appear in public studio copy
+BANNED = ["جيش", "عسكري", "عسكرية", "خدمة عسكرية", "تجنيب", "army", "military"]
+FILLER = ["يعني", "بصراحة", "فعلا", "كمان", "أوي", "خالص"]
 
 
 def now():
@@ -45,8 +64,7 @@ def service_key():
     if st != 200 or not isinstance(keys, list):
         raise SystemExit("cannot read api keys: %s %s" % (st, keys))
     for k in keys:
-        label = "%s %s" % (k.get("name") or "", k.get("type") or "")
-        if "service_role" in label:
+        if "service_role" in ("%s %s" % (k.get("name") or "", k.get("type") or "")):
             return k["api_key"]
     raise SystemExit("no service role key in project keys")
 
@@ -58,23 +76,6 @@ def auth(svc, prefer=None):
     return h
 
 
-def log_event(h, job_id, name, detail=None):
-    st, body = call("/rest/v1/job_events", "POST",
-                    {"job_id": job_id, "event": name, "actor": WORKER_ID, "detail": detail or {}},
-                    auth(h, "return=minimal"))
-    print("  event %s -> %s %s" % (name, st, body if st >= 300 else ""))
-
-
-def finish(h, job_id, status, result=None, error=None):
-    body = {"status": status, "finished_at": now(), "updated_at": now()}
-    if result is not None:
-        body["result"] = result
-    if error is not None:
-        body["error"] = error
-    st, out = call("/rest/v1/jobs?id=eq.%s" % job_id, "PATCH", body, auth(h, "return=minimal"))
-    print("  terminal state %s -> %s %s" % (status, st, out if st >= 300 else ""))
-
-
 def rows(h, path):
     st, body = call(path, headers=h)
     if st != 200:
@@ -82,41 +83,183 @@ def rows(h, path):
     return body
 
 
-def job_file_check(h, payload):
-    assets = rows(h, "/rest/v1/assets?select=id,name,drive_url,legacy_id,protection")
-    ident = rows(h, "/rest/v1/identity_assets?select=id,label,drive_url,protection")
-    return {
-        "assets_checked": len(assets),
-        "assets_missing_drive_url": [a["id"] for a in assets if not a.get("drive_url")],
-        "assets_missing_legacy_id": [a["id"] for a in assets if not a.get("legacy_id")],
-        "identity_checked": len(ident),
-        "identity_missing_drive_url": [a["id"] for a in ident if not a.get("drive_url")],
-        "checked_at": now(),
-    }
+def patch(h, path, body):
+    st, out = call(path, "PATCH", body, auth(h, "return=minimal"))
+    if st >= 300:
+        raise RuntimeError("patch %s failed: %s %s" % (path, st, out))
 
 
-def job_status_update(h, payload):
-    tables = ["projects", "assets", "identity_assets", "ideas", "script_versions",
-              "scenes", "production_outputs", "creative_memory", "performance_entries"]
+def log_event(h, job_id, name, detail=None):
+    call("/rest/v1/job_events", "POST",
+         {"job_id": job_id, "event": name, "actor": WORKER_ID, "detail": detail or {}},
+         auth(h, "return=minimal"))
+
+
+def set_command(h, command_id, status, note=None, result=None):
+    if not command_id:
+        return
+    patch(h, "/rest/v1/commands?id=eq.%s" % command_id,
+          {"status": status, "updated_at": now()})
+    if note:
+        call("/rest/v1/command_results", "POST",
+             {"command_id": command_id, "status": status, "note": note[:900],
+              "payload": result or {}}, auth(h, "return=minimal"))
+
+
+# ---------------------------------------------------------------- handlers
+def h_file_check(h, job):
+    assets = rows(h, "/rest/v1/assets?select=id,name,drive_url,legacy_id")
+    ident = rows(h, "/rest/v1/identity_assets?select=id,label,drive_url")
+    missing = [a["id"] for a in assets if not a.get("drive_url")]
+    return {"assets_checked": len(assets), "assets_missing_drive_url": missing,
+            "identity_checked": len(ident),
+            "identity_missing_drive_url": [i["id"] for i in ident if not i.get("drive_url")],
+            "checked_at": now()}
+
+
+def h_status_update(h, job):
     counts = {}
-    for t in tables:
+    for t in ("projects", "assets", "identity_assets", "ideas", "script_versions",
+              "scenes", "production_outputs", "creative_memory", "performance_entries"):
         counts[t] = len(rows(h, "/rest/v1/%s?select=id" % t))
-    queued = rows(h, "/rest/v1/jobs?select=id,kind,status&status=in.(queued,awaiting_approval)")
-    return {"counts": counts, "waiting_jobs": len(queued),
-            "waiting_kinds": sorted({j["kind"] for j in queued}), "at": now()}
+    waiting = rows(h, "/rest/v1/jobs?select=kind,status&status=in.(queued,awaiting_approval,needs_browser)")
+    return {"counts": counts, "waiting_jobs": len(waiting),
+            "waiting": sorted({"%s:%s" % (j["kind"], j["status"]) for j in waiting}), "at": now()}
 
 
-def job_backup_manifest(h, payload):
-    # the encrypted dump is its own workflow; this records what a restore would need
+def h_backup_manifest(h, job):
     counts = {}
     for t in ("projects", "assets", "identity_assets", "jobs", "job_events", "migration_log"):
         counts[t] = len(rows(h, "/rest/v1/%s?select=id" % t))
-    return {"table_rows": counts, "encrypted_backup": "workflow db-backup-encrypted, daily 03:17 UTC",
-            "at": now()}
+    return {"table_rows": counts, "encrypted_backup": "db-backup workflow, daily 03:17 UTC", "at": now()}
 
 
-HANDLERS = {"file_check": job_file_check, "status_update": job_status_update,
-            "backup_manifest": job_backup_manifest}
+def h_housekeeping(h, job):
+    dead = rows(h, "/rest/v1/jobs?select=id&status=eq.dead")
+    stuck = rows(h, "/rest/v1/jobs?select=id,claimed_by,lease_expires_at&status=in.(claimed,running)")
+    events = rows(h, "/rest/v1/job_events?select=id&at=lt.2026-11-08T00:00:00Z")
+    removed = 0
+    if events:
+        st, out = call("/rest/v1/job_events?at=lt.2026-11-08T00:00:00Z", "DELETE", None,
+                       auth(h, "return=minimal"))
+        removed = len(events) if st < 300 else 0
+    return {"dead_jobs": len(dead), "claimed_now": len(stuck),
+            "old_job_events_removed": removed, "at": now()}
+
+
+def project(h, job):
+    pid = job.get("project_id")
+    if not pid:
+        raise ValueError("this job needs a project_id")
+    found = rows(h, "/rest/v1/projects?select=*&id=eq.%s" % pid)
+    if not found:
+        raise ValueError("project %s not found" % pid)
+    return found[0]
+
+
+def h_idea(h, job):
+    p = project(h, job)
+    mem = rows(h, "/rest/v1/creative_memory?select=kind,title,body&limit=20")
+    perf = rows(h, "/rest/v1/performance_entries?select=*&limit=10")
+    seed = (p.get("seed") or "").strip()
+    tags = p.get("tags") or []
+    rules = [m for m in mem if (m.get("kind") or "") == "rule"]
+    hooks = []
+    if seed:
+        first = seed.split("،")[0].split(",")[0].strip()
+        hooks = ["ليه " + first + " شبه كلامنا؟",
+                 "الكلمة دي أصلها عربي — تعالَ نشوف إزاي",
+                 "لو عارف " + first + " يبقى انت عارف أكتر مما فاكر"]
+    return {"project": p.get("title"), "seed": seed, "tags": tags,
+            "rules_from_memory": [r.get("title") or r.get("body") for r in rules][:5],
+            "suggested_hooks": hooks, "performance_rows": len(perf), "at": now()}
+
+
+def h_critique(h, job):
+    p = project(h, job)
+    hook = (p.get("script_hook") or "").strip()
+    body = (p.get("script_body") or "").strip()
+    cta = (p.get("script_cta") or "").strip()
+    words = len(body.split())
+    issues = []
+    if not hook:
+        issues.append("مفيش هوك")
+    elif len(hook.split()) > 12:
+        issues.append("الهوك طويل (%d كلمة)" % len(hook.split()))
+    if not body:
+        issues.append("مفيش سكربت")
+    elif words > 120:
+        issues.append("السكربت طويل (%d كلمة)" % words)
+    if not cta:
+        issues.append("مفيش CTA")
+    text = " ".join([hook, body, cta])
+    for w in BANNED:
+        if w in text:
+            issues.append("كلمة ممنوعة في المحتوى العام: " + w)
+    for w in FILLER:
+        if w in text:
+            issues.append("حشو: " + w)
+    return {"project": p.get("title"), "hook_words": len(hook.split()),
+            "body_words": words, "has_cta": bool(cta), "issues": issues,
+            "verdict": "ok" if not issues else "needs_work", "at": now()}
+
+
+def h_polish(h, job):
+    p = project(h, job)
+    body = (p.get("script_body") or "").strip()
+    if not body:
+        raise ValueError("no script_body to polish")
+    cleaned = re.sub(r"\s+", " ", body)
+    for w in FILLER:
+        cleaned = cleaned.replace(w + " ", "")
+    parts = cleaned.split(" ")
+    trimmed = " ".join(parts[:90])
+    return {"project": p.get("title"), "words_before": len(body.split()),
+            "words_after": len(trimmed.split()), "proposed_body": trimmed,
+            "note": "proposal only; the project row was not changed", "at": now()}
+
+
+HANDLERS = {"file_check": h_file_check, "status_update": h_status_update,
+            "backup_manifest": h_backup_manifest, "housekeeping": h_housekeeping,
+            "idea": h_idea, "critique": h_critique, "polish": h_polish}
+
+
+# ---------------------------------------------------------------- queue
+def classify(kind):
+    if kind in BROWSER_KINDS:
+        return "needs_browser", BROWSER_REASON
+    if kind in MONEY_KINDS:
+        return "awaiting_approval", MONEY_REASON
+    if kind in HANDLED:
+        return "queued", None
+    return "failed", "no handler for job kind: %s" % kind
+
+
+def promote(h):
+    cmds = rows(h, "/rest/v1/commands?select=id,kind,project_id,label,payload,status"
+                   "&status=eq.queued&order=created_at&limit=25")
+    made = 0
+    for c in cmds:
+        if rows(h, "/rest/v1/jobs?select=id&command_id=eq.%s" % c["id"]):
+            continue
+        status, reason = classify(c["kind"])
+        job = {"command_id": c["id"], "project_id": c.get("project_id"), "kind": c["kind"],
+               "payload": c.get("payload") or {}, "status": status, "priority": 0}
+        if reason:
+            job["error"] = reason
+        st, body = call("/rest/v1/jobs", "POST", job, auth(h, "return=representation"))
+        if st >= 300:
+            print("  promote failed for %s: %s %s" % (c["kind"], st, body))
+            continue
+        made += 1
+        jid = body[0]["id"]
+        print("  command %s (%s) -> job %s [%s]" % (c["id"], c["kind"], jid, status))
+        log_event(h, jid, "queued" if status == "queued" else "parked",
+                  {"from": "command", "kind": c["kind"], "reason": reason})
+        if status != "queued":
+            set_command(h, c["id"], status, reason)
+    print("promoted %d command(s)" % made)
+    return made
 
 
 def run_job(h, job):
@@ -126,17 +269,29 @@ def run_job(h, job):
                   {"p_job": jid, "p_worker": WORKER_ID}, auth(h))
     print("  heartbeat -> %s %s" % (st, ok))
     log_event(h, jid, "running", {"kind": kind, "host": "github-actions"})
+    set_command(h, job.get("command_id"), "active")
+    status, reason = classify(kind)
+    if status != "queued":
+        patch(h, "/rest/v1/jobs?id=eq.%s" % jid,
+              {"status": status, "error": reason, "finished_at": now(), "updated_at": now()})
+        log_event(h, jid, "parked", {"status": status, "reason": reason})
+        set_command(h, job.get("command_id"), status, reason)
+        print("  PARKED %s: %s" % (status, reason))
+        return
     try:
-        if kind not in HANDLERS:
-            raise ValueError("kind not handled by this worker: %s" % kind)
-        result = HANDLERS[kind](h, job.get("payload") or {})
-        finish(h, jid, "succeeded", result=result)
+        result = HANDLERS[kind](h, job)
+        patch(h, "/rest/v1/jobs?id=eq.%s" % jid,
+              {"status": "succeeded", "result": result, "finished_at": now(), "updated_at": now()})
         log_event(h, jid, "succeeded", {"result_keys": sorted(result)})
-        print("  RESULT %s" % json.dumps(result))
-    except Exception as exc:  # record the failure on the job, never swallow it
+        summary = json.dumps(result, ensure_ascii=False)[:300]
+        set_command(h, job.get("command_id"), "done", summary, result)
+        print("  RESULT %s" % json.dumps(result, ensure_ascii=False)[:600])
+    except Exception as exc:
         msg = ("%s: %s" % (type(exc).__name__, exc))[:500]
-        finish(h, jid, "failed", error=msg)
+        patch(h, "/rest/v1/jobs?id=eq.%s" % jid,
+              {"status": "failed", "error": msg, "finished_at": now(), "updated_at": now()})
         log_event(h, jid, "failed", {"error": msg})
+        set_command(h, job.get("command_id"), "failed", msg)
         print("  FAILED %s" % msg)
 
 
@@ -151,12 +306,14 @@ def main():
     print("workers row upsert -> %s %s" % (st, body if st >= 300 else ""))
 
     if "--show-last" in sys.argv:
-        st, job = call("/rest/v1/jobs?select=id,kind,status,attempts,claimed_by,created_at,started_at,finished_at,error,result&order=created_at.desc&limit=1", headers=h)
-        print("JOB ROW %s" % json.dumps(job))
+        st, job = call("/rest/v1/jobs?select=id,kind,status,attempts,claimed_by,created_at,"
+                       "started_at,finished_at,error,result&order=created_at.desc&limit=1", headers=h)
+        print("JOB ROW %s" % json.dumps(job, ensure_ascii=False))
         if st == 200 and job:
-            st2, ev = call("/rest/v1/job_events?select=at,event,actor,detail&job_id=eq.%s&order=at" % job[0]["id"], headers=h)
+            st2, ev = call("/rest/v1/job_events?select=at,event,actor,detail&job_id=eq.%s&order=at"
+                           % job[0]["id"], headers=h)
             for e in (ev or []):
-                print("JOB EVENT %s" % json.dumps(e))
+                print("JOB EVENT %s" % json.dumps(e, ensure_ascii=False))
         return 0
 
     if "--enqueue" in sys.argv:
@@ -174,17 +331,20 @@ def main():
         if "--then-run" not in sys.argv:
             return 0
 
+    promote(h)
+
     st, jobs = call("/rest/v1/rpc/claim_jobs", "POST",
-                    {"p_worker": WORKER_ID, "p_limit": 5, "p_skip_kinds": BROWSER_KINDS}, auth(svc))
+                    {"p_worker": WORKER_ID, "p_limit": 5, "p_skip_kinds": []}, auth(svc))
     if st != 200:
         raise SystemExit("claim_jobs failed: %s %s" % (st, jobs))
     print("claimed %d job(s)" % len(jobs))
     for job in jobs:
         run_job(h, job)
 
-    st, left = call("/rest/v1/jobs?select=kind,status&status=in.(queued,awaiting_approval)", headers=h)
+    st, left = call("/rest/v1/jobs?select=kind,status&status=in.(queued,awaiting_approval,needs_browser)",
+                    headers=h)
     if st == 200:
-        print("still waiting (not claimed by this worker): %s" % json.dumps(left))
+        print("waiting: %s" % json.dumps(left))
     return 0
 
 
