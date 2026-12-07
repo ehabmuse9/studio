@@ -1,0 +1,24 @@
+name: purge-history
+on:
+  push:
+    paths:
+      - '.github/workflows/purge-history.yml'
+permissions:
+  contents: write
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Rewrite every commit without backups/
+        run: |
+          set -euo pipefail
+          git config user.name studio-bot
+          git config user.email studio-bot@users.noreply.github.com
+          git filter-branch -f --index-filter 'git rm -r --cached --ignore-unmatch backups' --prune-empty -- --all
+          rm -rf .git/refs/original
+          git reflog expire --expire=now --all
+          git gc --prune=now
+          git push --force origin HEAD:main
