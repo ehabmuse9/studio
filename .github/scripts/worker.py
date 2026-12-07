@@ -70,6 +70,11 @@ def service_key():
 
 
 def auth(svc, prefer=None):
+    if isinstance(svc, dict):
+        h = dict(svc)
+        if prefer:
+            h["Prefer"] = prefer
+        return h
     h = {"apikey": svc, "Authorization": "Bearer " + svc}
     if prefer:
         h["Prefer"] = prefer
