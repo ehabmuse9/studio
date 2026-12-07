@@ -164,11 +164,11 @@ def project(h, job):
 
 def h_idea(h, job):
     p = project(h, job)
-    mem = rows(h, "/rest/v1/creative_memory?select=kind,title,body&limit=20")
+    mem = rows(h, "/rest/v1/creative_memory?select=*&limit=20")
     perf = rows(h, "/rest/v1/performance_entries?select=*&limit=10")
     seed = (p.get("seed") or "").strip()
     tags = p.get("tags") or []
-    rules = [m for m in mem if (m.get("kind") or "") == "rule"]
+    rules = [m for m in mem if (m.get("kind") or m.get("type") or "") == "rule"]
     hooks = []
     if seed:
         first = seed.split("،")[0].split(",")[0].strip()
@@ -176,7 +176,8 @@ def h_idea(h, job):
                  "الكلمة دي أصلها عربي — تعالَ نشوف إزاي",
                  "لو عارف " + first + " يبقى انت عارف أكتر مما فاكر"]
     return {"project": p.get("title"), "seed": seed, "tags": tags,
-            "rules_from_memory": [r.get("title") or r.get("body") for r in rules][:5],
+            "rules_from_memory": [r.get("title") or r.get("name") or r.get("body")
+                                  or r.get("content") or r.get("rule") for r in rules][:5],
             "suggested_hooks": hooks, "performance_rows": len(perf), "at": now()}
 
 
@@ -310,17 +311,6 @@ def main():
                     auth(svc, "resolution=merge-duplicates,return=minimal"))
     print("workers row upsert -> %s %s" % (st, body if st >= 300 else ""))
 
-    if "--show-last" in sys.argv:
-        st, job = call("/rest/v1/jobs?select=id,kind,status,attempts,claimed_by,created_at,"
-                       "started_at,finished_at,error,result&order=created_at.desc&limit=1", headers=h)
-        print("JOB ROW %s" % json.dumps(job, ensure_ascii=False))
-        if st == 200 and job:
-            st2, ev = call("/rest/v1/job_events?select=at,event,actor,detail&job_id=eq.%s&order=at"
-                           % job[0]["id"], headers=h)
-            for e in (ev or []):
-                print("JOB EVENT %s" % json.dumps(e, ensure_ascii=False))
-        return 0
-
     if "--enqueue" in sys.argv:
         kind = sys.argv[sys.argv.index("--enqueue") + 1]
         note = "worker smoke test"
@@ -350,6 +340,19 @@ def main():
                     headers=h)
     if st == 200:
         print("waiting: %s" % json.dumps(left))
+
+    if "--show-last" in sys.argv:
+        st, job = call("/rest/v1/jobs?select=id,kind,status,attempts,claimed_by,created_at,"
+                       "started_at,finished_at,error,result&order=created_at.desc&limit=1", headers=h)
+        print("JOB ROW %s" % json.dumps(job, ensure_ascii=False))
+        if st == 200 and job:
+            st2, ev = call("/rest/v1/job_events?select=at,event,actor,detail&job_id=eq.%s&order=at"
+                           % job[0]["id"], headers=h)
+            for e in (ev or []):
+                print("JOB EVENT %s" % json.dumps(e, ensure_ascii=False))
+        return 0
+
+
     return 0
 
 
