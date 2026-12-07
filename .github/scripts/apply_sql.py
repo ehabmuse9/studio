@@ -11,7 +11,7 @@ then failed on a missing table. Sending one statement per call removes that
 question: a 2xx means that one statement ran, and anything else stops the run.
 
 After the files are applied, the script reads the catalogue and refuses to call
-the run a success unless all eleven tables exist. Only then does it print counts.
+the run a success unless every expected table exists. Only then does it print counts.
 
 Usage: apply_sql.py db/001_setup.sql db/002_delta_01.sql
 """
@@ -29,7 +29,9 @@ PAUSE_BETWEEN = 0.4          # seconds; keeps well inside the API rate limit
 TABLES = [
     "profiles", "projects", "asset_categories", "assets", "identity_assets",
     "commands", "jobs", "job_events", "command_results", "drive_folders",
-    "migration_log",
+    "migration_log", "workers", "ideas", "script_versions", "scenes",
+    "production_outputs", "creative_memory", "performance_entries",
+    "project_events",
 ]
 
 # counts a clean first apply must reach; jobs and job_events start empty
@@ -38,7 +40,9 @@ EXPECTED = {
     "identity_assets": 5, "commands": 1, "command_results": 1,
     "drive_folders": 4, "migration_log": 8,
 }
-MAY_BE_EMPTY = {"jobs", "job_events"}
+MAY_BE_EMPTY = {"jobs", "job_events", "workers", "ideas", "script_versions",
+                "scenes", "production_outputs", "creative_memory",
+                "performance_entries", "project_events"}
 # profiles is written by the trigger on auth.users, so it is 0 until he signs in
 ALLOW_EMPTY = {"profiles"}
 
