@@ -1,0 +1,78 @@
+name: auth-config
+
+# Locks the Supabase auth settings the studio needs: one account only, no public
+# signup, and a magic link that comes back to the studio page.
+# Runs on its own push, and on demand. The token stays in the repository secret
+# SUPABASE_ACCESS_TOKEN and is never printed.
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/auth-config.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auth-config
+  cancel-in-progress: false
+
+jobs:
+  configure:
+    if: github.actor == 'ehabmuse9'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Refuse without the token secret
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN is missing."
+            exit 1
+          fi
+          echo "Token secret found. It is never printed."
+
+      - name: Apply the auth settings
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: pmasbjnnzkfrnqpolnzi
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.error, urllib.request
+          tok = os.environ["SUPABASE_ACCESS_TOKEN"]
+          ref = os.environ["SUPABASE_PROJECT_REF"]
+          body = {
+              "site_url": "https://ehabmuse9.github.io/studio/",
+              "uri_allow_list": "https://ehabmuse9.github.io/studio/,https://ehabmuse9.github.io/studio/**,https://ehabmuse9.github.io/**,http://localhost:3000/**",
+              "disable_signup": True,
+              "external_email_enabled": True,
+              "mailer_autoconfirm": False,
+          }
+          req = urllib.request.Request(
+              "https://api.supabase.com/v1/projects/%s/config/auth" % ref,
+              data=json.dumps(body).encode(),
+              headers={"Authorization": "Bearer " + tok, "Content-Type": "application/json"},
+              method="PATCH")
+          try:
+              with urllib.request.urlopen(req, timeout=60) as resp:
+                  out = json.loads(resp.read())
+          except urllib.error.HTTPError as exc:
+              print("::error::PATCH failed HTTP %s: %s" % (exc.code, exc.read().decode()[:300]))
+              raise SystemExit(1)
+          site = out.get("site_url")
+          signup = out.get("disable_signup")
+          allow = out.get("uri_allow_list")
+          print("site_url        :", site)
+          print("disable_signup  :", signup)
+          print("uri_allow_list  :", allow)
+          if site != "https://ehabmuse9.github.io/studio/":
+              print("::error::site_url did not take")
+              raise SystemExit(1)
+          if signup is not True:
+              print("::error::disable_signup did not take")
+              raise SystemExit(1)
+          print("::notice::AUTH OK site_url=%s disable_signup=%s" % (site, signup))
+          PY
