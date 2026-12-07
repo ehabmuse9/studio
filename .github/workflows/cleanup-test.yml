@@ -1,0 +1,47 @@
+name: cleanup-test
+on:
+  push:
+    paths:
+      - '.github/workflows/cleanup-test.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Survey and clear TEST contamination
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.request
+          REF = "pmasbjnnzkfrnqpolnzi"
+          T = os.environ["TOKEN"]
+          def q(sql):
+              req = urllib.request.Request(
+                  "https://api.supabase.com/v1/projects/%s/database/query" % REF,
+                  data=json.dumps({"query": sql}).encode(),
+                  headers={"Authorization": "Bearer " + T, "Content-Type": "application/json"},
+                  method="POST")
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  return json.loads(r.read().decode())
+          tbls = ["projects","ideas","script_versions","scenes","production_outputs",
+                  "creative_memory","performance_entries","assets","commands","command_results"]
+          print("=== SURVEY: rows whose jsonb text contains 'test' ===")
+          for t in tbls:
+              rows = q("select to_jsonb(x) as j from public.%s x where to_jsonb(x)::text ilike '%%test%%'" % t)
+              print(t, "count=", len(rows))
+              for r in rows:
+                  print("   ", json.dumps(r["j"])[:400])
+          print("=== FIX ===")
+          print(json.dumps(q("update public.projects set script_hook = null where id::text like '6fe29006%' and script_hook ilike '%%test%%' returning id, title, script_hook")))
+          print("=== RECHECK ===")
+          for t in tbls:
+              rows = q("select to_jsonb(x) as j from public.%s x where to_jsonb(x)::text ilike '%%test%%'" % t)
+              print(t, "count=", len(rows))
+              for r in rows:
+                  print("   ", json.dumps(r["j"])[:400])
+          PY
