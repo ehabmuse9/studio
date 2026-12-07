@@ -1,0 +1,41 @@
+name: verify-signin
+on:
+  push:
+    paths:
+      - '.github/workflows/verify-signin.yml'
+jobs:
+  v:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mint and exchange a magic link
+        env:
+          PAT: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          R = "pmasbjnnzkfrnqpolnzi"
+          E = "ehabmuse9@gmail.com"
+          def c(u, m="GET", b=None, h=None):
+              d = json.dumps(b).encode() if b else None
+              q = urllib.request.Request(u, data=d, method=m, headers=h or {"Content-Type": "application/json"})
+              try:
+                  with urllib.request.urlopen(q, timeout=60) as x:
+                      t = x.read().decode()
+                      return x.status, (json.loads(t) if t.strip() else {})
+              except urllib.error.HTTPError as e:
+                  return e.code, {"error": e.read().decode()[:200]}
+          st, ks = c("https://api.supabase.com/v1/projects/%s/api-keys?reveal=true" % R, h={"Authorization": "Bearer " + os.environ["PAT"]})
+          s = [k.get("api_key") for k in ks if "service_role" in ((k.get("name") or "") + (k.get("type") or ""))][0]
+          A = {"apikey": s, "Authorization": "Bearer " + s, "Content-Type": "application/json"}
+          B = "https://%s.supabase.co" % R
+          st, g = c(B + "/auth/v1/admin/generate_link", "POST", {"type": "magiclink", "email": E}, A)
+          th = g.get("hashed_token")
+          print("generate_link:", st, "hash", bool(th))
+          st, v = c(B + "/auth/v1/verify", "POST", {"type": "magiclink", "token_hash": th or ""})
+          tok = v.get("access_token") or ""
+          print("verify:", st, "token_len", len(tok), "user", (v.get("user") or {}).get("email"))
+          H = {"apikey": s, "Authorization": "Bearer " + tok}
+          for t in ("profiles", "projects", "assets", "asset_categories", "identity_assets", "drive_folders"):
+              st, d = c(B + "/rest/v1/%s?select=id" % t, h=H)
+              print(t, st, (len(d) if isinstance(d, list) else d))
+          PY
