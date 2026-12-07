@@ -145,6 +145,10 @@
     if (!S.profile) toast('مفيش صف بروفايل للحساب ده');
   }
 
+  function validSel() {
+    if (!S.sel) return false;
+    return S.projects.some(function (p) { return p.id === S.sel; });
+  }
   /* ---------------- writes ---------------- */
   async function insert(table, row) {
     var res = await db.from(table).insert(row).select();
@@ -564,7 +568,7 @@
       return;
     }
     if (a === 'addscript') {
-      if (!S.sel) { toast('اختار مشروع'); return; }
+      if (!validSel()) { toast('المشروع ده مش موجود — اختار مشروع تاني'); await loadAll(); return; }
       var vs = S.scripts.filter(function (v) { return v.project_id === S.sel; });
       var next = vs.reduce(function (m, v) { return Math.max(m, n(v.version)); }, 0) + 1;
       var hook = (el('sc_hook').value || '').trim(), body = (el('sc_body').value || '').trim(), cta = (el('sc_cta').value || '').trim();
@@ -581,7 +585,7 @@
       return;
     }
     if (a === 'addscene') {
-      if (!S.sel) { toast('اختار مشروع'); return; }
+      if (!validSel()) { toast('المشروع ده مش موجود — اختار مشروع تاني'); await loadAll(); return; }
       var ords = S.scenes.filter(function (s) { return s.project_id === S.sel; }).map(function (s) { return n(s.ord); });
       var ord = ords.length ? Math.max.apply(null, ords) + 1 : 1;
       var srow = await insert('scenes', {
@@ -596,7 +600,7 @@
     }
     if (a === 'delscene') { if (await remove('scenes', id)) await loadAll(); return; }
     if (a === 'addoutput') {
-      if (!S.sel) { toast('اختار مشروع'); return; }
+      if (!validSel()) { toast('المشروع ده مش موجود — اختار مشروع تاني'); await loadAll(); return; }
       var label = (el('po_label').value || '').trim();
       if (!label) { toast('اكتب اسم المخرج'); return; }
       var raw = (el('po_url').value || '').trim();
@@ -622,7 +626,7 @@
     }
     if (a === 'delmemory') { if (await remove('creative_memory', id)) await loadAll(); return; }
     if (a === 'addperf') {
-      if (!S.sel) { toast('اختار مشروع'); return; }
+      if (!validSel()) { toast('المشروع ده مش موجود — اختار مشروع تاني'); await loadAll(); return; }
       var prow2 = await insert('performance_entries', {
         project_id: S.sel,
         views: el('pf_views').value ? parseInt(el('pf_views').value, 10) : null,
