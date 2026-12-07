@@ -10,6 +10,8 @@ on:
     branches: [ main ]
     paths:
       - 'db/**'
+  # Manual trigger, so a run can be started from the phone without a push.
+  workflow_dispatch:
 
 permissions:
   contents: read
