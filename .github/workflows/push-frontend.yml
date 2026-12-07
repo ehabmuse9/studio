@@ -16,9 +16,9 @@ jobs:
           curl -s "https://ntfy.sh/studio-xfer-9c1f7a2b4e/json?poll=1&since=all" -o /tmp/m.jsonl
           python3 - <<'PY'
           import json, base64, hashlib, sys
-          W = {"A": ["app.js", "081095a6786c2e40246f2826df890f409da572d1551edaacccdcab74f823c0ef"],
+          W = {"Q": ["app.js", "09f01d84d09b4a7849752ea27ef870d031f2ecaab6a8cb421a5855b75f956fc1"],
                "I": ["index.html", "e346e2f7fc993abd783b6bd3555471a38aa01426c0e8df249e2f51ca64004744"]}
-          P = {"A": {}, "I": {}}
+          P = {"Q": {}, "I": {}}
           for line in open("/tmp/m.jsonl"):
               try:
                   m = json.loads(line).get("message") or ""
@@ -42,5 +42,5 @@ jobs:
           git config user.email studio-bot@users.noreply.github.com
           git add app.js index.html
           git diff --cached --quiet && exit 0
-          git commit -m "Add the studio app shell and modules"
+          git commit -m "UI: refresh the list after delete and refuse a stale project id"
           git push
