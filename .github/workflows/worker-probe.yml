@@ -1,0 +1,45 @@
+name: worker-probe
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: insert or clean
+        required: true
+        default: insert
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe the queue bridge
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.request
+          REF = "pmasbjnnzkfrnqpolnzi"
+          T = os.environ["TOKEN"]
+          MODE = os.environ.get("MODE", "insert")
+          PID = "6fe29006-4652-4c8b-9b9c-8b59571a94f8"
+          def q(sql):
+              req = urllib.request.Request(
+                  "https://api.supabase.com/v1/projects/" + REF + "/database/query",
+                  data=json.dumps({"query": sql}).encode(),
+                  headers={"Authorization": "Bearer " + T, "Content-Type": "application/json"},
+                  method="POST")
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  return json.loads(r.read().decode())
+          if MODE == "insert":
+              for kind in ("critique", "flow", "publish"):
+                  sql = ("insert into public.commands (kind, project_id, label, payload, status) values ('"
+                         + kind + "','" + PID + "','worker bridge test " + kind
+                         + "','{}'::jsonb,'queued') returning id, kind, status")
+                  print("INSERT", json.dumps(q(sql)))
+          else:
+              print("DELETE", json.dumps(q("delete from public.commands where label like 'worker bridge test%' returning id, kind, status")))
+              print("JOBS_LEFT", json.dumps(q("select kind, status, count(*) as c from public.jobs group by 1,2 order by 1")))
+          print("COMMANDS", json.dumps(q("select kind, status, label from public.commands order by created_at desc limit 8")))
+          PY
