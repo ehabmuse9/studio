@@ -17,7 +17,7 @@ jobs:
           python3 - <<'PY'
           import json, base64, hashlib, sys
           W = {"W": [".github/scripts/worker.py", "769e70d435f8bb7aa3dfe8a29fdedd9caee70d1e2d93d5040b1b1526582bf259"],
-               "S": ["db/006_worker.sql", "5418a197b9f01c7ff6e0145bb4cf8d2732fa16129c67930c9eac5927310beb81"]}
+               "S": ["db/006_worker.sql", "6976fdf45f733df3f4638b8f640bab2afe5ebbbb45d81641ed3f17d6f6e3a72b"]}
           P = {"W": {}, "S": {}}
           for line in open("/tmp/m.jsonl"):
               try:
