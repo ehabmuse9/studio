@@ -17,6 +17,7 @@ Usage: apply_sql.py db/001_setup.sql db/002_delta_01.sql
 """
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -36,7 +37,7 @@ TABLES = [
 
 # counts a clean first apply must reach; jobs and job_events start empty
 EXPECTED = {
-    "profiles": 1, "projects": 5, "asset_categories": 6, "assets": 65,
+    "profiles": 1, "projects": None, "asset_categories": 6, "assets": 65,
     "identity_assets": 5, "commands": 1, "command_results": 1,
     "drive_folders": 4, "migration_log": 8,
 }
@@ -201,9 +202,37 @@ def says_failure(text):
             or "does not exist" in low)
 
 
+SEED_RE = re.compile(r"^insert\s+into\s+public\.(projects|commands)\b", re.I)
+SEED_STATE = (
+    "select case when to_regclass('public.projects') is null then 0 else 1 end as installed, "
+    "case when to_regclass('public.migration_log') is null then 0 else "
+    "(select count(*) from public.migration_log where source = '001_seed') end as marked")
+
+
+def seed_already_done(ref, token):
+    """True when this database has already been set up once.
+
+    The seed rows in 001 must never be re-inserted: a project the owner deleted
+    would come back with a new uuid. Install state decides, so the very first
+    apply still seeds and every later apply skips it.
+    """
+    rows = query_rows(SEED_STATE, ref, token)
+    row = rows[0] if rows else {}
+    return bool(int(row.get("installed") or 0)) or bool(int(row.get("marked") or 0))
+
+
 def apply_file(path, ref, token):
     statements = statements_of(path)
     name = os.path.basename(path)
+    if name.startswith("001"):
+        try:
+            if seed_already_done(ref, token):
+                before = len(statements)
+                statements = [st for st in statements if not SEED_RE.match(st.strip())]
+                print("%s: seed already applied once, skipping %d seed statement(s)"
+                      % (name, before - len(statements)))
+        except RuntimeError as e:
+            print("::warning::could not read the install marker (%s); applying 001 as written" % e)
     print("\n=== %s: %d statements, one API call each ===" % (name, len(statements)))
     for i, stmt in enumerate(statements, 1):
         label = "%s statement %d/%d" % (name, i, len(statements))
