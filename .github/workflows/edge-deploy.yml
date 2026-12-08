@@ -7,6 +7,7 @@ on:
   push:
     paths:
       - 'supabase/functions/**'
+      - 'supabase/config.toml'
       - '.github/workflows/edge-deploy.yml'
   workflow_dispatch:
 
@@ -29,20 +30,32 @@ jobs:
         with:
           version: latest
 
+      - name: What the CLI supports
+        run: |
+          supabase --version
+          supabase functions deploy --help | head -60 || true
+
       - name: Deploy every function that exists
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           PROJECT_REF: pmasbjnnzkfrnqpolnzi
         run: |
-          set -euo pipefail
-          supabase --version
+          set -uo pipefail
+          fail=0
           for d in supabase/functions/*/; do
             name=$(basename "$d")
             case "$name" in _*|.*) continue ;; esac
-            echo "deploying $name"
-            if [ "$name" = "tiktok-auth-callback" ]; then
-              supabase functions deploy "$name" --project-ref "$PROJECT_REF" --no-verify-jwt
+            extra=""
+            [ "$name" = "tiktok-auth-callback" ] && extra="--no-verify-jwt"
+            echo "::group::deploy $name"
+            if supabase functions deploy "$name" --project-ref "$PROJECT_REF" $extra --use-api; then
+              echo "deployed $name (management api)"
+            elif supabase functions deploy "$name" --project-ref "$PROJECT_REF" $extra; then
+              echo "deployed $name (local bundle)"
             else
-              supabase functions deploy "$name" --project-ref "$PROJECT_REF"
+              echo "FAILED $name"
+              fail=1
             fi
+            echo "::endgroup::"
           done
+          exit $fail
