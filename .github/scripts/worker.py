@@ -34,7 +34,7 @@ MONEY_REASON = ("needs his approval first: it publishes to his account or spends
                 "Nothing is spent or published automatically.")
 
 CAPABILITIES = ["idea", "critique", "polish", "audio_clean", "edit_plan", "assemble", "file_check", "status_update",
-                "backup_manifest", "housekeeping"]
+                "backup_manifest", "housekeeping", "transcribe"]
 HANDLED = CAPABILITIES
 
 # words that must never appear in public studio copy
@@ -441,10 +441,50 @@ def h_assemble(h, job):
             "resolution": (info.stdout or "").strip(), "original_kept": take["storage_path"]}
 
 
+def h_transcribe(h, job):
+    """Word-level transcript with faster-whisper on CPU (int8). Free, no API key."""
+    payload = job.get("payload") or {}
+    take_id = payload.get("take_id")
+    if not take_id:
+        raise ValueError("transcribe needs payload.take_id")
+    model_name = payload.get("model") or os.environ.get("WHISPER_MODEL") or "small"
+    found = rows(h, "/rest/v1/voice_takes?select=*&id=eq.%s" % take_id)
+    if not found:
+        raise ValueError("take %s not found" % take_id)
+    take = found[0]
+    work = tempfile.mkdtemp(prefix="asr-")
+    ext = os.path.splitext(take["storage_path"])[1] or ".bin"
+    src = os.path.join(work, "in" + ext)
+    with open(src, "wb") as f:
+        f.write(raw_get(h, "/storage/v1/object/voice/" + take["storage_path"]))
+    from faster_whisper import WhisperModel
+    cache = os.environ.get("WHISPER_CACHE") or os.path.expanduser("~/.cache/whisper")
+    model = WhisperModel(model_name, device="cpu", compute_type="int8", download_root=cache)
+    segs, info = model.transcribe(src, language="ar", word_timestamps=True,
+                                  vad_filter=False, beam_size=1, condition_on_previous_text=False)
+    words = []
+    texts = []
+    for sg in segs:
+        texts.append((sg.text or "").strip())
+        for w in (getattr(sg, "words", None) or []):
+            words.append({"w": (w.word or "").strip(), "start": round(float(w.start), 3),
+                          "end": round(float(w.end), 3), "p": round(float(getattr(w, "probability", 0.0) or 0.0), 3)})
+    transcript = " ".join(t for t in texts if t).strip()
+    patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id,
+          {"transcript": transcript,
+           "transcript_engine": "faster-whisper %s int8 cpu" % model_name,
+           "transcript_words": True, "words": words, "status": "transcribed", "updated_at": now()})
+    return {"take_id": take_id, "model": model_name, "words": len(words), "chars": len(transcript),
+            "audio_s": round(float(getattr(info, "duration", 0.0) or 0.0), 2),
+            "first_words": words[:6], "transcript_head": transcript[:160]}
+
+
+
 HANDLERS = {"file_check": h_file_check, "status_update": h_status_update,
             "backup_manifest": h_backup_manifest, "housekeeping": h_housekeeping,
             "idea": h_idea, "critique": h_critique, "polish": h_polish,
-            "audio_clean": h_audio_clean, "edit_plan": h_edit_plan, "assemble": h_assemble}
+            "audio_clean": h_audio_clean, "edit_plan": h_edit_plan, "assemble": h_assemble,
+            "transcribe": h_transcribe}
 
 
 # ---------------------------------------------------------------- queue
