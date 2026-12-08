@@ -32,10 +32,30 @@ BONE = (0xEF, 0xE6, 0xD6)
 OCHRE = (0xD9, 0xC3, 0xA5)
 ACCENT = (0xB4, 0x53, 0x1F)
 MARGIN = 100
-FONT_DIR = "/usr/share/fonts/truetype/noto"
-FONT_BOLD = os.path.join(FONT_DIR, "NotoSansArabic-Bold.ttf")
-FONT_BLACK = os.path.join(FONT_DIR, "NotoSansArabic-Black.ttf")
-FONT_MED = os.path.join(FONT_DIR, "NotoSansArabic-Medium.ttf")
+FONT_DIRS = [
+    "/usr/share/fonts/truetype/noto",
+    "/usr/share/fonts/opentype/noto",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "fonts"),
+]
+
+
+def _font(name):
+    """Find a font by file name across the known directories.
+
+    The worker installs fonts-noto-core, which puts Noto Sans Arabic under
+    /usr/share/fonts/truetype/noto. If it is missing we stop with the file name
+    in the message rather than silently rendering Latin boxes.
+    """
+    for d in FONT_DIRS:
+        p = os.path.normpath(os.path.join(d, name))
+        if os.path.exists(p):
+            return p
+    raise SystemExit("font missing: %s (looked in %s)" % (name, ", ".join(FONT_DIRS)))
+
+
+FONT_BOLD = _font("NotoSansArabic-Bold.ttf")
+FONT_BLACK = _font("NotoSansArabic-Black.ttf")
+FONT_MED = _font("NotoSansArabic-Medium.ttf")
 
 
 def fit_font(path, text, max_width, start, floor=54):
