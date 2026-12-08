@@ -55,10 +55,65 @@
     if (d < 86400) return Math.floor(d / 3600) + ' ساعة';
     return Math.floor(d / 86400) + ' يوم';
   }
+  /* ---- ترجمة أخطاء الداتابيز اللي المستخدم ممكن يشوفها ----
+     اللي مش موجود في الجدول بيظهر بنصه الإنجليزي زي ما هو، عشان يفضل قابل للتشخيص */
+  var ERR_AR = [
+    ['that output does not belong to this project', 'النتيجة اللي اخترتها مش تابعة للمشروع ده — اختار نتيجة من نفس المشروع'],
+    ['not allowed to create a request for this project', 'مش مسموح لك تعمل طلب نشر للمشروع ده'],
+    ['not allowed to submit this request', 'مش مسموح لك تبعت الطلب ده'],
+    ['only a draft or a rejected request can be submitted', 'مش ممكن تبعت غير مسودة أو طلب مرفوض'],
+    ['only a request in review can be decided', 'مش ممكن توافق أو ترفض غير طلب لسه تحت المراجعة'],
+    ['request is not approved', 'الطلب لسه مااتوافقش عليه'],
+    ['request not found', 'الطلب مش موجود — حدّث الصفحة وجرّب تاني'],
+    ['project is required', 'لازم تختار مشروع الأول'],
+    ['this job needs a project_id', 'المهمة دي محتاجة مشروع'],
+    ['re:^project .* not found', 'المشروع مش موجود — اختار مشروع تاني'],
+    ['not allowed to approve publishing', 'مش مسموح لك توافق على النشر'],
+    ['a member cannot approve their own request', 'مش مسموح لك توافق على طلبك انت'],
+    ['no approval row for this request', 'مفيش سجل موافقة للطلب ده'],
+    ['unknown publish mode', 'نوع النشر مش معروف'],
+    ['expiry must be after the start time', 'تاريخ الانتهاء لازم يكون بعد وقت البداية'],
+    ['signups are closed: this address has no invitation', 'التسجيل مقفول: الإيميل ده مش مدعو'],
+    ['signups are closed', 'التسجيل مقفول في الاستوديو ده'],
+    ['a member cannot change their own role', 'مش مسموح لك تغيّر دورك انت'],
+    ['a member cannot grant themselves permissions', 'مش مسموح لك تدّي نفسك صلاحيات'],
+    ['not allowed to change roles', 'مش مسموح لك تغيّر الأدوار'],
+    ['not allowed to grant permissions', 'مش مسموح لك تدّي صلاحيات'],
+    ['not allowed to revoke permissions', 'مش مسموح لك تسحب صلاحيات'],
+    ['not allowed to read the audit log', 'مش مسموح لك تقرا سجل العمليات'],
+    ['only the owner can approve jobs', 'صاحب الاستوديو بس هو اللي يوافق على المهام'],
+    ['only the owner can change approval fields', 'صاحب الاستوديو بس هو اللي يغيّر بيانات الموافقة'],
+    ['unknown role', 'الدور مش معروف'],
+    ['unknown permission', 'الصلاحية مش معروفة'],
+    ['not allowed to', 'مش مسموح لك تعمل العملية دي'],
+    ['new row violates row-level security policy', 'مش مسموح لك تحفظ ده (صلاحيات)'],
+    ['permission denied', 'مش مسموح لك تقرا أو تعدّل البيانات دي (صلاحيات)'],
+    ['duplicate key value violates unique constraint', 'الحاجة دي موجودة قبل كده'],
+    ['jwt expired', 'الجلسة انتهت — سجّل دخول تاني'],
+    ['invalid jwt', 'الجلسة انتهت — سجّل دخول تاني'],
+    ['failed to fetch', 'مفيش اتصال بالسيرفر — جرّب تاني'],
+    ['networkerror', 'مفيش اتصال بالسيرفر — جرّب تاني'],
+    ['invalid login credentials', 'بيانات الدخول غلط'],
+    ['email not confirmed', 'الإيميل لسه مااتأكدش'],
+    ['user already registered', 'الإيميل ده مسجّل قبل كده']
+  ];
+  function arErr(m) {
+    var s = String(m || '');
+    var low = s.toLowerCase();
+    for (var i = 0; i < ERR_AR.length; i++) {
+      var k = ERR_AR[i][0];
+      if (k.slice(0, 3) === 're:') {
+        try { if (new RegExp(k.slice(3)).test(low)) return ERR_AR[i][1]; } catch (e) { /* ignore */ }
+      } else if (low.indexOf(k) >= 0) {
+        return ERR_AR[i][1];
+      }
+    }
+    return s;
+  }
   function fail(where, e) {
-    var msg = (e && (e.message || e.error_description || e.hint)) || String(e || 'خطأ');
-    S.errors.push(where + ': ' + msg);
-    toast(msg);
+    var raw = (e && (e.message || e.error_description || e.hint)) || String(e || 'خطأ');
+    S.errors.push(where + ': ' + raw);
+    toast(arErr(raw));
     return null;
   }
 
@@ -84,7 +139,7 @@
         email: email,
         options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: false }
       });
-      if (res.error) { msg.textContent = res.error.message; return; }
+      if (res.error) { msg.textContent = arErr(res.error.message); return; }
       msg.textContent = 'اتبعت. افتح الإيميل من الموبايل واضغط اللينك، وهترجع هنا مسجّل دخول.';
     } catch (e) { msg.textContent = (e && e.message) || 'فشل الإرسال'; }
   }
@@ -782,7 +837,7 @@
     if (a === 'check') {
       var t0 = Date.now();
       var r = await db.from('projects').select('id', { count: 'exact', head: true });
-      toast(r.error ? ('فشل: ' + r.error.message) : ('الاتصال شغال · ' + (Date.now() - t0) + 'ms'));
+      toast(r.error ? ('فشل: ' + arErr(r.error.message)) : ('الاتصال شغال · ' + (Date.now() - t0) + 'ms'));
       return;
     }
     if (a === 'selproj') { S.sel = t.value || null; rememberSel(); renderAll(); return; }
@@ -1006,7 +1061,7 @@
     var a = t.getAttribute('data-act');
     if (t.tagName === 'SELECT') return;
     e.preventDefault();
-    act(a, t).catch(function (err) { toast((err && err.message) || 'خطأ'); });
+    act(a, t).catch(function (err) { toast(arErr((err && err.message) || 'خطأ')); });
   });
   document.addEventListener('change', function (e) {
     var t = e.target.closest ? e.target.closest('[data-act]') : null;
