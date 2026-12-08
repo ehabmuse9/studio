@@ -38,7 +38,7 @@ def service_key():
 
 key = service_key()
 base = "https://%s.supabase.co" % REF
-hdr = {"Authorization": "Bearer " + key}
+hdr = {"Authorization": "Bearer " + key, "apikey": key}
 
 audio = get(base + "/storage/v1/object/voice/" + TAKE, hdr)
 open("/tmp/take.ogg", "wb").write(audio)
