@@ -192,6 +192,7 @@
     S.profiles = lists[14]; S.userRoles = lists[15]; S.grants = lists[16];
     S.invites = lists[17]; S.perms = lists[18]; S.roles = lists[19];
     S.pubs = lists[20]; S.approvals = lists[21];
+    S.styles = S.styles || []; S.projStyles = S.projStyles || [];
     S.loadedAt = new Date();
     var bad = S.errors.length;
     setDot(bad === 0);
@@ -652,6 +653,87 @@
     if (window.ChannelNumbers && window.ChannelNumbers.mount) window.ChannelNumbers.mount('chanHost');
   }
 
+  /* ---------------- 9b. visual styles ---------------- */
+  var stylesState = { tried: false, missing: false };
+
+  async function loadStyles() {
+    try {
+      var a = await db.from('visual_styles').select('*').eq('is_active', true).order('created_at');
+      if (a.error) { stylesState.missing = true; stylesState.tried = true; return; }
+      var b = await db.from('project_styles').select('*');
+      S.styles = a.data || [];
+      S.projStyles = (b && b.data) || [];
+      stylesState.missing = false;
+      stylesState.tried = true;
+    } catch (e) {
+      stylesState.missing = true; stylesState.tried = true;
+    }
+  }
+
+  function paletteChips(spec) {
+    var p = (spec && spec.palette) || {};
+    return Object.keys(p).map(function (k) {
+      return '<span class="chip" style="display:inline-flex;align-items:center;gap:6px">' +
+        '<span style="width:11px;height:11px;border-radius:3px;background:' + esc(p[k]) + ';border:1px solid var(--line)"></span>' +
+        esc(String(p[k])) + '</span>';
+    }).join("");
+  }
+
+  function rStyle() {
+    var html = '<h2 class="sec">الستايل البصري</h2>';
+    if (!stylesState.tried) {
+      html += '<div class="card"><div class="empty">بيحمّل الستايلات…</div></div>';
+      el('tab-style').innerHTML = html;
+      loadStyles().then(rStyle);
+      return;
+    }
+    if (stylesState.missing) {
+      html += '<div class="card"><div class="empty">جدول الستايلات لسه مش موجود في الداتابيز. أول ما المايجريشن يشتغل هيظهر هنا.</div>' +
+        '<div class="row" style="margin-top:10px"><button class="btn sm" data-act="styleload">جرّب تاني</button></div></div>';
+      el('tab-style').innerHTML = html;
+      return;
+    }
+    html += '<div class="mini" style="margin:0 4px 12px">اختار ستايل للفيديو. ينفع أكتر من ستايل على نفس الفيديو، والبرومبتات بتتنسخ من هنا.</div>';
+    var onVideo = S.projStyles.filter(function (x) { return x.project_id === S.sel; });
+    if (!S.styles.length) html += '<div class="card"><div class="empty">مفيش ستايلات</div></div>';
+    S.styles.forEach(function (st) {
+      var spec = st.spec || {};
+      var picked = onVideo.some(function (x) { return x.style_id === st.id; });
+      var modes = spec.modes ? Object.keys(spec.modes) : [];
+      var check = (spec.checklist || []).length;
+      html += '<div class="card"><div class="row" style="align-items:flex-start">' +
+        '<div style="flex:1;min-width:0">' +
+        '<div style="font-size:15px;font-weight:700">' + esc(st.name_ar || st.slug) + '</div>' +
+        '<div class="mini">' + esc(st.name_en || '') + '</div>' +
+        (st.summary_ar ? '<div class="meta" style="margin-top:6px;line-height:1.7">' + esc(st.summary_ar) + '</div>' : '') +
+        '</div>' +
+        (S.sel ? '<button class="btn sm ' + (picked ? 'ghost' : 'pri') + '" data-act="' + (picked ? 'styledrop' : 'styleuse') + '" data-id="' + esc(st.id) + '">' +
+          (picked ? 'شيله من الفيديو' : 'اختاره للفيديو') + '</button>' : '') +
+        '</div>' +
+        '<div class="chips" style="margin-top:10px">' + paletteChips(spec) + '</div>' +
+        '<div class="chips" style="margin-top:8px">' +
+          modes.map(function (m) { return '<span class="chip">' + esc(m) + '</span>'; }).join("") +
+          (check ? '<span class="chip">' + check + ' نقطة فحص</span>' : '') +
+          ((spec.camera_presets || []).length ? '<span class="chip">' + spec.camera_presets.length + ' كاميرا</span>' : '') +
+        '</div>' +
+        '<div class="row" style="margin-top:10px">' +
+          '<button class="btn sm" data-act="stylecopy" data-id="' + esc(st.id) + '" data-what="muse">انسخ برومبت Muse</button>' +
+          '<button class="btn sm" data-act="stylecopy" data-id="' + esc(st.id) + '" data-what="flow">انسخ برومبت Flow</button>' +
+        '</div></div>';
+    });
+    if (S.sel) {
+      var names = onVideo.map(function (x) {
+        var st = S.styles.filter(function (y) { return y.id === x.style_id; })[0];
+        return st ? (st.name_ar || st.slug) : null;
+      }).filter(Boolean);
+      html += '<h2 class="sec">ستايلات الفيديو المختار <span class="mini">· ' + names.length + '</span></h2>' +
+        '<div class="card">' + (names.length ? '<div class="chips">' + names.map(function (nm) { return '<span class="chip st">' + esc(nm) + '</span>'; }).join("") + '</div>' : '<div class="empty">مفيش ستايل متختار</div>') + '</div>';
+    } else {
+      html += '<div class="card"><div class="empty">اختار مشروع من فوق عشان تربط الستايل بفيديو</div></div>';
+    }
+    el('tab-style').innerHTML = html;
+  }
+
   /* ---------------- 10. archive ---------------- */
   function rArch() {
     var html = '<h2 class="sec">الأرشيف <span class="mini">· ' + S.projects.filter(function (p) { return p.stage === 'pub'; }).length + ' منشور</span></h2>';
@@ -824,7 +906,7 @@
   }
 
   var RENDER = { dash: rDash, pipe: rPipe, ideas: rIdeas, scripts: rScripts, board: rBoard,
-    prod: rProd, lib: rLib, memory: rMemory, perf: rPerf, arch: rArch,
+    prod: rProd, lib: rLib, memory: rMemory, perf: rPerf, style: rStyle, arch: rArch,
     team: rTeam, review: rReview };
 
   function syncSelBars() {
@@ -855,6 +937,27 @@
       return;
     }
     if (a === 'selproj') { S.sel = t.value || null; rememberSel(); renderAll(); return; }
+    if (a === 'styleload') { stylesState.tried = false; stylesState.missing = false; await loadStyles(); rStyle(); return; }
+    if (a === 'styleuse') {
+      if (!S.sel) { toast('اختار مشروع الأول'); return; }
+      var ins = await db.from('project_styles').insert({ project_id: S.sel, style_id: id, position: S.projStyles.filter(function (x) { return x.project_id === S.sel; }).length });
+      if (ins.error) { toast('فشل: ' + arErr(ins.error.message)); return; }
+      await loadStyles(); rStyle(); return;
+    }
+    if (a === 'styledrop') {
+      var del = await db.from('project_styles').delete().eq('project_id', S.sel).eq('style_id', id);
+      if (del.error) { toast('فشل: ' + arErr(del.error.message)); return; }
+      await loadStyles(); rStyle(); return;
+    }
+    if (a === 'stylecopy') {
+      var st = S.styles.filter(function (x) { return x.id === id; })[0];
+      var spec = (st && st.spec) || {};
+      var txt = t.getAttribute('data-what') === 'flow' ? spec.flow_master_prompt : spec.muse_master_prompt;
+      if (!txt) { toast('مفيش برومبت'); return; }
+      try { await navigator.clipboard.writeText(txt); toast('اتنسخ'); }
+      catch (e) { toast('المتصفح منع النسخ، افتح الستايل وانسخه بإيدك'); }
+      return;
+    }
     if (a === 'libcat') { S.libCat = t.getAttribute('data-cat'); rLib(); return; }
     if (a === 'newproj') {
       var title = (el('np_title').value || '').trim();
