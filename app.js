@@ -545,6 +545,7 @@
     var used = 0, gen = 0;
     var lines = (pl.lines || []).map(function (l) {
       var lbl = planKind(l.kind);
+      if (l.src && l.src.by === 'library' && l.src.asset_id) { used++; return l; }
       var wantVideo = /broll|cut|حرك|فيديو|متحرك/i.test(String(l.kind || '') + ' ' + String(lbl || ''));
       var toks = tok(l.anchor).concat(tok(subj));
       var best = null, bs = 0;
@@ -562,7 +563,10 @@
         used++;
       } else {
         l.src = { by: 'ai', status: 'prompt_ready',
-          prompt: (base ? base + ' — ' : '') + (lbl || 'لقطة') + ': «' + (l.anchor || '') + '»' + (pal ? ' | palette: ' + pal : '') };
+          prompt: (base ? base + '\n' : '') +
+            '[SCENE] ' + (l.intent || l.text || '') +
+            '\n[SHOT] ' + (lbl || 'لقطة') + ', anchored on the word «' + (l.anchor || '') + '»' +
+            (pal ? '\n[PALETTE] ' + pal : '') };
         gen++;
       }
       return l;
