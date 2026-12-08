@@ -1,0 +1,678 @@
+{
+ "size": [
+  1080,
+  1920
+ ],
+ "fps": 30,
+ "duration": 18.4,
+ "palette": {
+  "cream": "#f2ece0",
+  "accent": "#d8502f",
+  "yellow": "#f0c040",
+  "panel": "#151b2b",
+  "dim": "#5b6b8c"
+ },
+ "bg": {
+  "kind": "field",
+  "gradient": [
+   "#0e1424",
+   "#05070e"
+  ],
+  "grid": "#111a2e"
+ },
+ "camera": {
+  "push": 0.035
+ },
+ "finish": {
+  "chroma": 0.0016,
+  "grain": 0.05
+ },
+ "elements": [
+  {
+   "type": "particles",
+   "count": 40,
+   "color": "dim",
+   "speed": 13,
+   "size": 26,
+   "alpha": 0.11,
+   "seed": 5,
+   "glyphs": [
+    "ا",
+    "ل",
+    "م",
+    "ن",
+    "ه",
+    "ك",
+    "ت",
+    "ع"
+   ]
+  },
+  {
+   "type": "text",
+   "words": [
+    {
+     "w": "عشان",
+     "t": 0.233
+    },
+    {
+     "w": "كده",
+     "t": 0.513
+    }
+   ],
+   "y": 760,
+   "size": 120,
+   "color": "cream",
+   "accent": [],
+   "accent_color": "accent",
+   "max_w": 900,
+   "line_h": 186.0,
+   "gap": 22,
+   "in": {
+    "kind": "pop",
+    "dur": 0.22
+   },
+   "out": {
+    "kind": "vanish",
+    "at": 1.013,
+    "dur": 0.2
+   }
+  },
+  {
+   "type": "text",
+   "words": [
+    {
+     "w": "وانت",
+     "t": 1.273
+    },
+    {
+     "w": "بتقرا",
+     "t": 1.533
+    },
+    {
+     "w": "بتقول",
+     "t": 1.853
+    }
+   ],
+   "y": 780,
+   "size": 104,
+   "color": "cream",
+   "accent": [],
+   "accent_color": "accent",
+   "max_w": 900,
+   "line_h": 161.20000000000002,
+   "gap": 22,
+   "in": {
+    "kind": "rise",
+    "dur": 0.22
+   },
+   "out": {
+    "kind": "vanish",
+    "at": 2.254,
+    "dur": 0.2
+   }
+  },
+  {
+   "type": "text",
+   "words": [
+    {
+     "w": "آه",
+     "t": 2.514
+    },
+    {
+     "w": "دي",
+     "t": 3.074
+    },
+    {
+     "w": "أنا",
+     "t": 3.174
+    },
+    {
+     "w": "عارفها",
+     "t": 3.294
+    }
+   ],
+   "y": 820,
+   "size": 112,
+   "color": "cream",
+   "accent": [
+    "عارفها"
+   ],
+   "accent_color": "accent",
+   "max_w": 900,
+   "line_h": 173.6,
+   "gap": 22,
+   "in": {
+    "kind": "pop",
+    "dur": 0.22
+   },
+   "out": {
+    "kind": "vanish",
+    "at": 3.814,
+    "dur": 0.2
+   }
+  },
+  {
+   "type": "text",
+   "words": [
+    {
+     "w": "ولما",
+     "t": 4.074
+    },
+    {
+     "w": "تقعد",
+     "t": 4.334
+    }
+   ],
+   "y": 720,
+   "size": 104,
+   "color": "cream",
+   "accent": [],
+   "accent_color": "accent",
+   "max_w": 900,
+   "line_h": 161.20000000000002,
+   "gap": 22,
+   "in": {
+    "kind": "rise",
+    "dur": 0.22
+   },
+   "out": {
+    "kind": "vanish",
+    "at": 4.294,
+    "dur": 0.2
+   }
+  },
+  {
+   "type": "text",
+   "words": [
+    {
+     "w": "تتكلم",
+     "t": 4.554
+    },
+    {
+     "w": "تختفي",
+     "t": 5.034
+    }
+   ],
+   "y": 720,
+   "size": 104,
+   "color": "cream",
+   "accent": [
+    "تختفي"
+   ],
+   "accent_color": "accent",
+   "max_w": 900,
+   "line_h": 161.20000000000002,
+   "gap": 22,
+   "in": {
+    "kind": "pop",
+    "dur": 0.22
+   },
+   "out": {
+    "kind": "vanish",
+    "at": 5.855,
+    "dur": 0.2
+   }
+  },
+  {
+   "type": "text",
+   "words": [
+    {
+     "w": "انت",
+     "t": 6.115
+    },
+    {
+     "w": "اتدربت",
+     "t": 6.255
+    },
+    {
+     "w": "إنك",
+     "t": 6.595
+    },
+    {
+     "w": "تعرفها",
+     "t": 6.775
+    }
+   ],
+   "y": 790,
+   "size": 96,
+   "color": "cream",
+   "accent": [
+    "تعرفها"
+   ],
+   "accent_color": "yellow",
+   "max_w": 900,
+   "line_h": 148.8,
+   "gap": 22,
+   "in": {
+    "kind": "rise",
+    "dur": 0.22
+   },
+   "out": {
+    "kind": "vanish",
+    "at": 7.435,
+    "dur": 0.2
+   }
+  },
+  {
+   "type": "text",
+   "words": [
+    {
+     "w": "مش",
+     "t": 7.695
+    },
+    {
+     "w": "إنك",
+     "t": 7.875
+    },
+    {
+     "w": "تجيبها",
+     "t": 8.095
+    }
+   ],
+   "y": 860,
+   "size": 112,
+   "color": "cream",
+   "accent": [
+    "تجيبها"
+   ],
+   "accent_color": "accent",
+   "max_w": 900,
+   "line_h": 173.6,
+   "gap": 22,
+   "in": {
+    "kind": "pop",
+    "dur": 0.22
+   },
+   "out": {
+    "kind": "vanish",
+    "at": 8.755,
+    "dur": 0.2
+   }
+  },
+  {
+   "type": "text",
+   "words": [
+    {
+     "w": "المعرفة",
+     "t": 9.015
+    },
+    {
+     "w": "حاجة",
+     "t": 9.436
+    }
+   ],
+   "y": 720,
+   "size": 104,
+   "color": "cream",
+   "accent": [],
+   "accent_color": "accent",
+   "max_w": 900,
+   "line_h": 161.20000000000002,
+   "gap": 22,
+   "in": {
+    "kind": "rise",
+    "dur": 0.22
+   },
+   "out": {
+    "kind": "vanish",
+    "at": 9.656,
+    "dur": 0.2
+   }
+  },
+  {
+   "type": "text",
+   "words": [
+    {
+     "w": "وانت",
+     "t": 9.916
+    },
+    {
+     "w": "تسحب",
+     "t": 10.116
+    },
+    {
+     "w": "من",
+     "t": 10.416
+    },
+    {
+     "w": "دماغك",
+     "t": 10.536
+    }
+   ],
+   "y": 800,
+   "size": 100,
+   "color": "cream",
+   "accent": [
+    "دماغك"
+   ],
+   "accent_color": "accent",
+   "max_w": 900,
+   "line_h": 155.0,
+   "gap": 22,
+   "in": {
+    "kind": "pop",
+    "dur": 0.22
+   },
+   "out": {
+    "kind": "vanish",
+    "at": 11.396,
+    "dur": 0.2
+   }
+  },
+  {
+   "type": "text",
+   "words": [
+    {
+     "w": "حاجة",
+     "t": 11.656
+    },
+    {
+     "w": "يعتبر",
+     "t": 12.036
+    },
+    {
+     "w": "ثاني",
+     "t": 12.556
+    }
+   ],
+   "y": 720,
+   "size": 104,
+   "color": "cream",
+   "accent": [
+    "ثاني"
+   ],
+   "accent_color": "accent",
+   "max_w": 900,
+   "line_h": 161.20000000000002,
+   "gap": 22,
+   "in": {
+    "kind": "rise",
+    "dur": 0.22
+   },
+   "out": {
+    "kind": "vanish",
+    "at": 13.1,
+    "dur": 0.2
+   }
+  },
+  {
+   "type": "text",
+   "words": [
+    {
+     "w": "كل",
+     "t": 14.477
+    },
+    {
+     "w": "حاجة",
+     "t": 14.697
+    },
+    {
+     "w": "تشوفها",
+     "t": 14.857
+    },
+    {
+     "w": "قدامك",
+     "t": 15.137
+    }
+   ],
+   "y": 760,
+   "size": 104,
+   "color": "cream",
+   "accent": [
+    "قدامك"
+   ],
+   "accent_color": "yellow",
+   "max_w": 900,
+   "line_h": 161.20000000000002,
+   "gap": 22,
+   "in": {
+    "kind": "pop",
+    "dur": 0.22
+   },
+   "out": {
+    "kind": "vanish",
+    "at": 15.497,
+    "dur": 0.2
+   }
+  },
+  {
+   "type": "text",
+   "words": [
+    {
+     "w": "قولها",
+     "t": 15.757
+    },
+    {
+     "w": "بصوتك",
+     "t": 15.997
+    }
+   ],
+   "y": 820,
+   "size": 132,
+   "color": "cream",
+   "accent": [
+    "بصوتك"
+   ],
+   "accent_color": "accent",
+   "max_w": 900,
+   "line_h": 204.6,
+   "gap": 22,
+   "in": {
+    "kind": "rise",
+    "dur": 0.22
+   },
+   "out": {
+    "kind": "vanish",
+    "at": 16.818,
+    "dur": 0.2
+   }
+  },
+  {
+   "type": "text",
+   "words": [
+    {
+     "w": "جملة",
+     "t": 17.078
+    },
+    {
+     "w": "وراء",
+     "t": 17.418
+    },
+    {
+     "w": "جملة",
+     "t": 17.618
+    }
+   ],
+   "y": 880,
+   "size": 118,
+   "color": "cream",
+   "accent": [
+    "جملة"
+   ],
+   "accent_color": "yellow",
+   "max_w": 900,
+   "line_h": 182.9,
+   "gap": 22,
+   "in": {
+    "kind": "pop",
+    "dur": 0.22
+   }
+  },
+  {
+   "type": "progress",
+   "x1": 90,
+   "x2": 990,
+   "y1": 1636,
+   "color": "accent",
+   "width": 4,
+   "alpha": 0.9,
+   "dim_alpha": 0.18,
+   "head": 7
+  },
+  {
+   "type": "timecode",
+   "x": 90,
+   "y": 96,
+   "size": 30,
+   "color": "cream",
+   "alpha": 0.72
+  },
+  {
+   "type": "section",
+   "x": 70,
+   "y": 96,
+   "size": 28,
+   "dot": true,
+   "color": "cream",
+   "bg": "panel",
+   "dot_color": "accent",
+   "marks": [
+    {
+     "t": 0.0,
+     "text": "01 الخطاف"
+    },
+    {
+     "t": 5.6,
+     "text": "02 الملاحظة"
+    },
+    {
+     "t": 9.0,
+     "text": "03 الفكرة"
+    },
+    {
+     "t": 13.3,
+     "text": "04 التصويت"
+    },
+    {
+     "t": 14.45,
+     "text": "05 الصوت"
+    },
+    {
+     "t": 16.02,
+     "text": "06 الإدراج"
+    },
+    {
+     "t": 17.05,
+     "text": "07 الخاتمة"
+    }
+   ]
+  },
+  {
+   "type": "chip",
+   "format": "كلمة {n}",
+   "text": "كلمة 0",
+   "x": 70,
+   "y": 1706,
+   "size": 30,
+   "dot": true,
+   "color": "cream",
+   "bg": "panel",
+   "dot_color": "accent",
+   "counter": [
+    0.233,
+    0.513,
+    1.273,
+    1.533,
+    1.853,
+    2.514,
+    3.074,
+    3.174,
+    3.294,
+    4.074,
+    4.334,
+    4.554,
+    5.034,
+    6.115,
+    6.255,
+    6.595,
+    6.775,
+    7.695,
+    7.875,
+    8.095,
+    9.015,
+    9.436,
+    9.916,
+    10.116,
+    10.416,
+    10.536,
+    11.656,
+    12.036,
+    12.556,
+    14.477,
+    14.697,
+    14.857,
+    15.137,
+    15.757,
+    15.997,
+    17.078,
+    17.418,
+    17.618
+   ]
+  },
+  {
+   "type": "card",
+   "at": 13.3,
+   "in_dur": 0.34,
+   "out": {
+    "at": 14.26,
+    "dur": 0.16
+   },
+   "x": 70,
+   "y": 560,
+   "w": 940,
+   "h": 660,
+   "radius": 34,
+   "alpha": 0.94,
+   "strip": 8,
+   "strip_color": "accent",
+   "kicker": "تصويت نموذج",
+   "kicker_size": 30,
+   "kicker_color": "accent",
+   "title": "بيحصلك ده؟",
+   "title_size": 92,
+   "title_lh": 1.4,
+   "title_color": "cream",
+   "bars": [
+    {
+     "label": "أيوه",
+     "value": 0.78
+    },
+    {
+     "label": "لأ",
+     "value": 0.22
+    }
+   ],
+   "bar_h": 58,
+   "bar_gap": 28,
+   "bar_size": 32,
+   "bar_text": "panel",
+   "track_color": "dim",
+   "bar_color": "accent"
+  },
+  {
+   "type": "card",
+   "at": 16.02,
+   "in_dur": 0.28,
+   "out": {
+    "at": 16.84,
+    "dur": 0.18
+   },
+   "x": 70,
+   "y": 1290,
+   "w": 940,
+   "h": 260,
+   "radius": 26,
+   "alpha": 0.94,
+   "pad": 34,
+   "strip": 7,
+   "strip_color": "yellow",
+   "kicker": "من كلامه 00:58",
+   "kicker_size": 26,
+   "kicker_color": "yellow",
+   "title": "حاجة يعتبر ثاني",
+   "title_size": 64,
+   "title_lh": 1.4,
+   "title_color": "cream"
+  }
+ ]
+}
