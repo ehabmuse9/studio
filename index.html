@@ -6,6 +6,18 @@
 <meta name="theme-color" content="#0a0e13">
 <title>ستوديو ehabjoe0</title>
 <link rel="stylesheet" href="styles.css">
+<style>
+  /* grouped navigation: five groups, each row wraps on a phone, nothing hides off-screen */
+  .grpbar { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 16px 4px; }
+  .grpbar .grp {
+    flex: 1 1 auto; min-width: 84px; padding: 11px 10px; border-radius: 12px; cursor: pointer;
+    background: #111823; color: #cfe0ee; border: 1px solid #1e2a38; font: inherit; font-size: 14px; font-weight: 600;
+  }
+  .grpbar .grp.on { background: #17c3a2; color: #06231d; border-color: #17c3a2; }
+  .grpbar .grp .cnt { font-size: 11px; opacity: .7; font-weight: 400; }
+  nav.tabs { flex-wrap: wrap; overflow: visible; }
+  nav.tabs button { flex: 0 0 auto; }
+</style>
 </head>
 <body>
 
@@ -43,14 +55,15 @@
   <div id="ttMsg" style="font-size:12.5px;color:#8aa0b5;margin-top:8px;display:none"></div>
 </div>
 
+<div class="grpbar" id="grpbar"></div>
 
 <nav class="tabs" id="tabs">
   <button data-tab="start">ابدأ من هنا</button>
   <button data-tab="appr">الموافقات<span class="hub-badge" id="apprBadge" style="display:none"></span></button>
   <button data-tab="dash" class="on">لوحة التحكم</button>
-  <button data-tab="pipe">خط الإنتاج</button>
-  <button data-tab="proj">المشروع</button>
   <button data-tab="voice">الصوت</button>
+  <button data-tab="proj">المشروع</button>
+  <button data-tab="pipe">خط الإنتاج</button>
   <button data-tab="ideas">محرك الأفكار</button>
   <button data-tab="scripts">ورشة السكربت</button>
   <button data-tab="board">ستوري بورد</button>
@@ -85,11 +98,75 @@
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=62c9f496"></script>
+<script src="app.js?v=c90e6b01"></script>
 <script src="lib.js?v=2"></script>
 <script src="tiktok.js?v=4"></script>
 <script src="channel.js?v=2"></script>
 <script src="start.js?v=3"></script>
 <script src="voice.js?v=4"></script>
+<script>
+/* ---- grouped navigation ----
+   Five groups, the most used first. Every existing tab stays reachable.
+   The group row wraps on a phone, so nothing sits off-screen. */
+(function () {
+  var GROUPS = [
+    { key: 'home', label: 'البداية', tabs: ['start', 'appr', 'dash'] },
+    { key: 'voice', label: 'الصوت', tabs: ['voice'] },
+    { key: 'make', label: 'الإنتاج', tabs: ['proj', 'pipe', 'ideas', 'scripts', 'board', 'prod'] },
+    { key: 'lib', label: 'المكتبة', tabs: ['lib', 'memory'] },
+    { key: 'more', label: 'إدارة', tabs: ['perf', 'arch', 'team', 'review'] }
+  ];
+  var nav = document.getElementById('tabs');
+  var bar = document.getElementById('grpbar');
+  if (!nav || !bar) return;
+  var lastIn = {};
+
+  function tabBtn(key) {
+    return nav.querySelector('button[data-tab="' + key + '"]');
+  }
+  function groupOf(tab) {
+    for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].tabs.indexOf(tab) >= 0) return GROUPS[i];
+    return GROUPS[0];
+  }
+  function showGroup(g, openFirst) {
+    GROUPS.forEach(function (x) {
+      var b = bar.querySelector('[data-group="' + x.key + '"]');
+      if (b) b.className = 'grp' + (x.key === g.key ? ' on' : '');
+      x.tabs.forEach(function (t) {
+        var el = tabBtn(t);
+        if (el) el.style.display = (x.key === g.key ? '' : 'none');
+      });
+    });
+    var target = lastIn[g.key] || g.tabs[0];
+    var el = tabBtn(target);
+    if (el && openFirst !== false) el.click();
+  }
+
+  GROUPS.forEach(function (g) {
+    var b = document.createElement('button');
+    b.className = 'grp';
+    b.setAttribute('data-group', g.key);
+    b.innerHTML = g.label + ' <span class="cnt">(' + g.tabs.length + ')</span>';
+    b.addEventListener('click', function () { showGroup(g); });
+    bar.appendChild(b);
+  });
+
+  nav.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('button[data-tab]') : null;
+    if (!t) return;
+    var key = t.getAttribute('data-tab');
+    var g = groupOf(key);
+    lastIn[g.key] = key;
+    GROUPS.forEach(function (x) {
+      var b = bar.querySelector('[data-group="' + x.key + '"]');
+      if (b) b.className = 'grp' + (x.key === g.key ? ' on' : '');
+    });
+  }, true);
+
+  var initial = nav.querySelector('button[data-tab].on');
+  var g0 = groupOf(initial ? initial.getAttribute('data-tab') : 'dash');
+  showGroup(g0, false);
+})();
+</script>
 </body>
 </html>
