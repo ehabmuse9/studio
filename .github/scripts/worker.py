@@ -33,7 +33,7 @@ BROWSER_REASON = ("needs an open browser session (Google Flow / Muse). "
 MONEY_REASON = ("needs his approval first: it publishes to his account or spends credits. "
                 "Nothing is spent or published automatically.")
 
-CAPABILITIES = ["idea", "critique", "polish", "audio_clean", "edit_plan", "file_check", "status_update",
+CAPABILITIES = ["idea", "critique", "polish", "audio_clean", "edit_plan", "assemble", "file_check", "status_update",
                 "backup_manifest", "housekeeping"]
 HANDLED = CAPABILITIES
 
@@ -379,10 +379,72 @@ def h_edit_plan(h, job):
             "silence_s": silence_s, "cuts": len(cuts), "segments": len(segments)}
 
 
+def h_assemble(h, job):
+    """Cut the silence out of the raw take and render a vertical MP4. Free: ffmpeg only."""
+    payload = job.get("payload") or {}
+    take_id = payload.get("take_id")
+    if not take_id:
+        raise ValueError("assemble needs payload.take_id")
+    found = rows(h, "/rest/v1/voice_takes?select=*&id=eq.%s" % take_id)
+    if not found:
+        raise ValueError("take %s not found" % take_id)
+    take = found[0]
+    plans = rows(h, "/rest/v1/edit_plans?select=*&take_id=eq.%s&order=created_at.desc&limit=1" % take_id)
+    if not plans:
+        raise ValueError("no edit plan for take %s; run edit_plan first" % take_id)
+    plan = plans[0]
+    segs = plan.get("segments") or []
+    if not segs:
+        raise ValueError("plan %s has no segments" % plan["id"])
+    work = tempfile.mkdtemp(prefix="assemble-")
+    ext = os.path.splitext(take["storage_path"])[1] or ".bin"
+    src = os.path.join(work, "original" + ext)
+    with open(src, "wb") as f:
+        f.write(raw_get(h, "/storage/v1/object/voice/" + take["storage_path"]))
+    cut = os.path.join(work, "cut.m4a")
+    parts = []
+    for i, sg in enumerate(segs):
+        parts.append("[0:a]atrim=start=%.3f:end=%.3f,asetpts=PTS-STARTPTS[a%d]" % (sg["in"], sg["out"], i))
+    graph = ";".join(parts) + ";" + "".join("[a%d]" % i for i in range(len(segs))) + "concat=n=%d:v=0:a=1[out]" % len(segs)
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", src,
+                    "-filter_complex", graph, "-map", "[out]", "-c:a", "aac", "-b:a", "160k", cut],
+                   capture_output=True, text=True, check=True)
+    cut_s = probe_seconds(cut)
+    out = os.path.join(work, "final.mp4")
+    vg = ("[0:a]showwaves=s=1080x420:mode=cline:rate=25:colors=0x17c3a2[w];"
+          "color=c=0x0a0e13:s=1080x1920:r=25[bg];"
+          "[bg][w]overlay=0:750:shortest=1,format=yuv420p[v]")
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", cut,
+                    "-filter_complex", vg, "-map", "[v]", "-map", "0:a",
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                    "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out],
+                   capture_output=True, text=True, check=True)
+    size = os.path.getsize(out)
+    stem = os.path.splitext(os.path.basename(take["storage_path"]))[0]
+    out_path = "%s/%s-final.mp4" % (os.path.dirname(take["storage_path"]), stem)
+    with open(out, "rb") as f:
+        data = f.read()
+    raw_upload(h, "/storage/v1/object/voice/" + out_path, data, "video/mp4")
+    st2, _ = raw_stat(h, "/storage/v1/object/voice/" + out_path)
+    if st2 not in (200, 206):
+        raise RuntimeError("final video not readable back: %s %s" % (st2, out_path))
+    info = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                           "-show_entries", "stream=width,height", "-of", "csv=p=0", out],
+                          capture_output=True, text=True)
+    patch(h, "/rest/v1/edit_plans?id=eq.%s" % plan["id"],
+          {"video_path": out_path, "video_bytes": size, "updated_at": now()})
+    patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id,
+          {"status": "done", "updated_at": now()})
+    return {"video_path": out_path, "video_bytes": size, "duration_s": round(cut_s, 2),
+            "plan_id": plan["id"], "segments": len(segs),
+            "removed_s": round((plan.get("silence_s") or 0), 2),
+            "resolution": (info.stdout or "").strip(), "original_kept": take["storage_path"]}
+
+
 HANDLERS = {"file_check": h_file_check, "status_update": h_status_update,
             "backup_manifest": h_backup_manifest, "housekeeping": h_housekeeping,
             "idea": h_idea, "critique": h_critique, "polish": h_polish,
-            "audio_clean": h_audio_clean, "edit_plan": h_edit_plan}
+            "audio_clean": h_audio_clean, "edit_plan": h_edit_plan, "assemble": h_assemble}
 
 
 # ---------------------------------------------------------------- queue
