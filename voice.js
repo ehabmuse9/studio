@@ -1,0 +1,266 @@
+/* Voice Studio — رفع تسجيل خام من الموبايل، سماعه، وحالته. الأصل بيتحفظ زي ما هو. */
+(function () {
+  'use strict';
+
+  var SB = 'https://pmasbjnnzkfrnqpolnzi.supabase.co';
+  var KEY = 'sb_publishable_PdQfhO9DjlIRVieWg7I0-Q_i_L9A2a0';
+  var BUCKET = 'voice';
+
+  var V = { projects: [], takes: [], sel: null, busy: false, picked: null, errors: [] };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function token() {
+    try {
+      var raw = localStorage.getItem('sb-pmasbjnnzkfrnqpolnzi-auth-token');
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      return o && o.access_token ? o.access_token : null;
+    } catch (e) { return null; }
+  }
+  function uid() {
+    try {
+      var raw = localStorage.getItem('sb-pmasbjnnzkfrnqpolnzi-auth-token');
+      var o = JSON.parse(raw);
+      return (o && o.user && o.user.id) || null;
+    } catch (e) { return null; }
+  }
+  function H(extra) {
+    var h = { apikey: KEY, Authorization: 'Bearer ' + token() };
+    if (extra) { Object.keys(extra).forEach(function (k) { h[k] = extra[k]; }); }
+    return h;
+  }
+  async function rest(path, opts) {
+    var o = opts || {};
+    o.headers = H(o.headers || {});
+    if (o.body && typeof o.body === 'string') o.headers['Content-Type'] = 'application/json';
+    var r = await fetch(SB + '/rest/v1/' + path, o);
+    var txt = await r.text();
+    if (!r.ok) throw new Error(txt.slice(0, 200) || ('http ' + r.status));
+    return txt ? JSON.parse(txt) : null;
+  }
+  function toast(msg, bad) {
+    var t = el('toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.add('show');
+    if (bad) t.classList.add('warn'); else t.classList.remove('warn');
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.classList.remove('show'); }, 3600);
+  }
+  function when(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts), diff = (Date.now() - d.getTime()) / 1000;
+    if (diff < 60) return 'دلوقتي';
+    if (diff < 3600) return 'من ' + Math.floor(diff / 60) + ' دقيقة';
+    if (diff < 86400) return 'من ' + Math.floor(diff / 3600) + ' ساعة';
+    return d.toLocaleDateString('ar-EG');
+  }
+  function mmss(sec) {
+    if (!isFinite(sec) || sec <= 0) return '—';
+    var m = Math.floor(sec / 60), s = Math.round(sec % 60);
+    if (s === 60) { m++; s = 0; }
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  function bytesTxt(b) {
+    if (!b) return '—';
+    if (b < 1024) return b + ' بايت';
+    if (b < 1048576) return (b / 1024).toFixed(0) + ' كيلو';
+    return (b / 1048576).toFixed(1) + ' ميجا';
+  }
+  function stateName(s) {
+    return ({ uploaded: 'مرفوع، مستني التنضيف', cleaning: 'بيتنضف', cleaned: 'اتنضف',
+      transcribing: 'بيتفرغ', transcribed: 'اتفرغ', planning: 'بيتبني خطة', done: 'خلص', failed: 'فشل' })[s] || (s || '—');
+  }
+  function presetName(p) {
+    return ({ natural: 'طبيعي', normal: 'عادي', tight: 'مضغوط' })[p] || p;
+  }
+  function safeName(n) {
+    return String(n || 'take').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60);
+  }
+
+  async function load() {
+    V.errors = [];
+    try { V.projects = await rest('projects?select=id,title&order=updated_at.desc'); } catch (e) { V.projects = []; V.errors.push(e.message); }
+    var sel = null;
+    try { sel = localStorage.getItem('studio.sel'); } catch (e) {}
+    if (!sel || !V.projects.some(function (p) { return p.id === sel; })) sel = V.projects.length ? V.projects[0].id : null;
+    V.sel = sel;
+    try {
+      V.takes = await rest('voice_takes?select=*&order=created_at.desc&limit=40');
+    } catch (e) { V.takes = []; V.errors.push(e.message); }
+  }
+
+  async function signedUrl(path) {
+    var r = await fetch(SB + '/storage/v1/object/sign/' + BUCKET + '/' + path, {
+      method: 'POST', headers: H({ 'Content-Type': 'application/json' }), body: JSON.stringify({ expiresIn: 3600 })
+    });
+    var j = await r.json();
+    if (!r.ok || !j.signedURL) throw new Error((j && j.message) || 'sign failed');
+    return SB + '/storage/v1' + j.signedURL;
+  }
+
+  async function probeDuration(file) {
+    return await new Promise(function (resolve) {
+      var url = URL.createObjectURL(file);
+      var a = new Audio();
+      var done = false;
+      a.preload = 'metadata';
+      a.onloadedmetadata = function () { if (!done) { done = true; resolve(isFinite(a.duration) ? a.duration : 0); URL.revokeObjectURL(url); } };
+      a.onerror = function () { if (!done) { done = true; resolve(0); URL.revokeObjectURL(url); } };
+      setTimeout(function () { if (!done) { done = true; resolve(isFinite(a.duration) ? a.duration : 0); } }, 6000);
+      a.src = url;
+    });
+  }
+
+  async function upload(file) {
+    if (!file || V.busy) return;
+    if (!token()) { toast('مش مسجل دخول', true); return; }
+    V.busy = true;
+    render();
+    try {
+      var dur = await probeDuration(file);
+      var id = uid() || 'owner';
+      var path = id + '/' + (V.sel || 'noproj') + '/' + Date.now() + '-' + safeName(file.name || 'take');
+      var up = await fetch(SB + '/storage/v1/object/' + BUCKET + '/' + path, {
+        method: 'POST',
+        headers: H({ 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'false' }),
+        body: file
+      });
+      var upTxt = await up.text();
+      if (!up.ok) throw new Error('upload ' + up.status + ' ' + upTxt.slice(0, 160));
+      await rest('voice_takes', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          project_id: V.sel,
+          storage_path: path,
+          original_name: file.name || 'take',
+          mime: file.type || null,
+          bytes: file.size,
+          duration_ms: Math.round(dur * 1000),
+          status: 'uploaded',
+          created_by: uid()
+        })
+      });
+      toast('اترفع. الأصل محفوظ زي ما هو');
+      await load();
+    } catch (e) {
+      toast('فشل الرفع: ' + String(e.message || e).slice(0, 140), true);
+    }
+    V.busy = false;
+    render();
+  }
+
+  function render() {
+    var box = el('tab-voice');
+    if (!box) return;
+    var opts = V.projects.map(function (p) {
+      return '<option value="' + esc(p.id) + '"' + (p.id === V.sel ? ' selected' : '') + '>' + esc(p.title || 'بدون عنوان') + '</option>';
+    }).join('');
+
+    var html = '<h2 class="sec">Voice Studio</h2>' +
+      '<div class="card"><div class="nm">ارفع تسجيل خام</div>' +
+      '<div class="mini" style="margin-top:6px">WAV أو MP3 أو M4A من الموبايل. الأصل بيتحفظ زي ما هو ومش بيتعدل، والنسخة المنضفة بتتحفظ في ملف تاني.</div>' +
+      '<label class="lbl" style="margin-top:10px">المشروع</label><select id="vs_proj">' + (opts || '<option value="">مفيش مشاريع</option>') + '</select>' +
+      '<div class="row" style="margin-top:12px">' +
+      '<label class="btn pri" for="vs_cam" style="text-align:center">سجّل دلوقتي</label>' +
+      '<label class="btn" for="vs_file" style="text-align:center">اختار ملف</label>' +
+      '</div>' +
+      '<input id="vs_cam" type="file" accept="audio/*" capture="microphone" style="display:none">' +
+      '<input id="vs_file" type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.aac,.webm" style="display:none">' +
+      (V.busy ? '<div class="note">بيرفع الملف… سيب الصفحة مفتوحة</div>' : '') +
+      (V.picked ? '<div class="note">الملف: ' + esc(V.picked) + '</div>' : '') +
+      '</div>';
+
+    if (V.errors.length) html += '<div class="card"><div class="note warn">' + esc(V.errors.slice(0, 2).join(' | ')) + '</div></div>';
+
+    var mine = V.takes.filter(function (t) { return !V.sel || t.project_id === V.sel; });
+    html += '<h2 class="sec">تسجيلات المشروع <span class="mini">· ' + mine.length + '</span></h2>';
+    if (!mine.length) {
+      html += '<div class="card"><div class="empty">مفيش تسجيلات على المشروع ده. ارفع أول تسجيل من الكارت فوق.</div></div>';
+    } else {
+      mine.forEach(function (t) {
+        html += '<div class="card" data-take="' + esc(t.id) + '">' +
+          '<div class="nm">' + esc(t.original_name || 'تسجيل') + '</div>' +
+          '<div class="chips" style="margin-top:8px">' +
+          '<span class="chip">' + esc(mmss((t.duration_ms || 0) / 1000)) + '</span>' +
+          '<span class="chip">' + esc(bytesTxt(t.bytes)) + '</span>' +
+          '<span class="chip' + (t.status === 'failed' ? ' st-failed' : (t.status === 'cleaned' || t.status === 'done' ? ' st-done' : ' st-pending')) + '">' + esc(stateName(t.status)) + '</span>' +
+          '<span class="chip">' + esc(when(t.created_at)) + '</span>' +
+          '</div>' +
+          '<div id="vs_player_' + esc(t.id) + '" style="margin-top:10px"><button class="btn sm" data-vs="play" data-id="' + esc(t.id) + '">شغّل الأصل</button></div>' +
+          '<div class="row" style="margin-top:10px">' +
+          '<select id="vs_preset_' + esc(t.id) + '"><option value="natural">طبيعي</option><option value="normal" selected>عادي</option><option value="tight">مضغوط</option></select>' +
+          '<button class="btn" data-vs="clean" data-id="' + esc(t.id) + '">نضّف</button>' +
+          '</div>' +
+          (t.cleaned_path ? '<div class="note" style="margin-top:8px">النسخة المنضفة: ' + esc(mmss((t.cleaned_duration_ms || 0) / 1000)) + ' · ' + esc(bytesTxt(t.cleaned_bytes)) + '</div>' : '') +
+          (t.error ? '<div class="note warn" style="margin-top:8px">' + esc(String(t.error).slice(0, 200)) + '</div>' : '') +
+          '</div>';
+      });
+    }
+
+    html += '<div class="card"><div class="note">التنضيف بيشيل الضوضاء ويظبط المستوى ويقص السكتات الطويلة بس، والكلام مش بيتقص. لحد ما خط التنضيف يتوصل، زرار «نضّف» بيقول لك إنه لسه مش شغال بدل ما يوهمك.</div></div>';
+
+    box.innerHTML = html;
+  }
+
+  document.addEventListener('change', function (e) {
+    if (!e.target) return;
+    if (e.target.id === 'vs_cam' || e.target.id === 'vs_file') {
+      var f = e.target.files && e.target.files[0];
+      if (f) { V.picked = f.name + ' · ' + bytesTxt(f.size); upload(f); }
+      return;
+    }
+    if (e.target.id === 'vs_proj') {
+      V.sel = e.target.value || null;
+      try { localStorage.setItem('studio.sel', V.sel || ''); } catch (err) {}
+      render();
+    }
+  });
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-vs]') : null;
+    if (!t) return;
+    var id = t.getAttribute('data-id');
+    var take = V.takes.filter(function (x) { return x.id === id; })[0];
+    if (!take) return;
+    if (t.getAttribute('data-vs') === 'play') {
+      t.disabled = true;
+      signedUrl(take.storage_path).then(function (u) {
+        var box = el('vs_player_' + id);
+        if (box) box.innerHTML = '<audio controls autoplay style="width:100%" src="' + esc(u) + '"></audio>';
+      }).catch(function (err) {
+        t.disabled = false;
+        toast('مش قادر أفتح الملف: ' + String(err.message || err).slice(0, 120), true);
+      });
+      return;
+    }
+    if (t.getAttribute('data-vs') === 'clean') {
+      toast('خط التنضيف لسه مش متوصل. مش هقول لك إنه شغال وهو مش شغال.', true);
+    }
+  });
+
+  var booted = false;
+  async function boot() {
+    if (booted) return;
+    if (!token()) return;
+    var login = el('login');
+    if (login && !login.classList.contains('hide')) return;
+    if (!el('tab-voice')) return;
+    try { await load(); } catch (e) { return; }
+    booted = true;
+    render();
+  }
+
+  var tries = 0;
+  var timer = setInterval(function () {
+    tries++;
+    boot().then(function () { if (booted) clearInterval(timer); });
+    if (tries > 60) clearInterval(timer);
+  }, 800);
+})();
