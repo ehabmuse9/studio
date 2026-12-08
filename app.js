@@ -580,13 +580,27 @@
       return ((a.name || '') + ' ' + arr(a.tags).join(' ') + ' ' + (a.kind || '')).toLowerCase().indexOf(q) >= 0;
     });
     if (!list.length) { box.innerHTML = '<div class="empty">مفيش نتايج</div>'; return; }
-    box.innerHTML = list.slice(0, 200).map(function (a) {
+    function itemHtml(a) {
       var u = safeUrl(a.drive_url);
       return '<div class="it"><div class="body"><div class="nm" dir="ltr" style="text-align:right">' + esc(a.name) + '</div>' +
         '<div class="meta">' + esc(a.license || '') + '</div>' +
         '<div class="chips">' + arr(a.tags).slice(0, 4).map(function (t) { return '<span class="chip">#' + esc(t) + '</span>'; }).join('') + '</div></div>' +
         (u ? '<a class="btn sm" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">تنزيل ↗</a>' : '<span class="chip">بدون لينك</span>') +
         '</div>';
+    }
+    if (q) { box.innerHTML = list.slice(0, 200).map(itemHtml).join(''); return; }
+    var groups = {}, keys = [];
+    list.forEach(function (a) {
+      var c = S.cats.filter(function (x) { return x.id === a.category_id; })[0];
+      var k = c ? (c.label_ar || c.slug) : 'من غير مجلد';
+      if (!groups[k]) { groups[k] = []; keys.push(k); }
+      groups[k].push(a);
+    });
+    keys.sort(function (x, y) { return groups[y].length - groups[x].length; });
+    box.innerHTML = keys.map(function (k) {
+      return '<div class="libfold"><div class="nm" style="margin:12px 0 6px">📁 ' + esc(k) +
+        ' <span class="mini">· ' + groups[k].length + ' ملف</span></div>' +
+        groups[k].slice(0, 80).map(itemHtml).join('') + '</div>';
     }).join('');
   }
 
