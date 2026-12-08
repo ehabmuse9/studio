@@ -798,18 +798,19 @@
     var lines = plan.lines || [];
     var shots = [], cur = null;
     function open(l, dur) {
-      return { n: shots.length + 1, start: Number(l.start), end: Number(l.end), kind: l.kind, lines: [l.n], accents: [], speech: dur };
+      var ac = (l.kind === 'effect' || l.kind === 'sound');
+      return { n: shots.length + 1, start: Number(l.start), end: Number(l.end), kind: l.kind, lines: [l.n], accents: [], speech: dur, vspeech: ac ? 0 : dur };
     }
     lines.forEach(function (l) {
       var dur = Number(l.end) - Number(l.start);
       var accent = (l.kind === 'effect' || l.kind === 'sound');
-      var fits = cur && (Number(cur.speech) + dur) <= mx;
+      var fits = cur && (accent || (Number(cur.speech) + dur) <= mx);
       var wantsJoin = cur && (accent || Number(cur.speech) < mn);
       if (fits && wantsJoin) {
         cur.end = Number(l.end);
         cur.lines.push(l.n);
         cur.speech = Number(cur.speech) + dur;
-        if (accent) cur.accents.push(l.n);
+        if (accent) { cur.accents.push(l.n); } else { cur.vspeech = Number(cur.vspeech) + dur; }
         return;
       }
       if (cur) shots.push(cur);
@@ -832,7 +833,7 @@
     var shortN = [], longN = [], camN = [], transN = 0;
     var run = 0, prev = false;
     planShots(plan).forEach(function (sh) {
-      var d = Number(sh.speech);
+      var d = Number(sh.vspeech);
       if (d > mx) longN.push(sh.n + ' (سطر ' + sh.lines.join(', ') + ')');
       if (Number(sh.screen) < mn) shortN.push(sh.n);
       var cam = sh.kind === 'camera';
