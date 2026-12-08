@@ -250,6 +250,35 @@ class Scene:
         w, h = el.get("w", self.W - 120), el.get("h", 500)
         d.rounded_rectangle([x, y, x + w, y + h], radius=el.get("radius", 28), fill=col + (a,))
 
+    def draw_shape(self, layer, el, t):
+        at = el.get("at", 0.0)
+        if t < at:
+            return
+        k = ease_out((t - at) / max(0.01, el.get("in_dur", 0.6)))
+        o = el.get("out") or {}
+        if o.get("at") is not None and t >= o["at"]:
+            k *= 1.0 - ease_in_out((t - o["at"]) / max(0.01, o.get("dur", 0.5)))
+        if k <= 0.01:
+            return
+        d = ImageDraw.Draw(layer)
+        for pr in el.get("prims", []):
+            a = int(255 * float(pr.get("alpha", el.get("alpha", 1.0))) * k)
+            fill = self.pal[pr["fill"]] + (a,) if pr.get("fill") else None
+            stroke = self.pal[pr["stroke"]] + (a,) if pr.get("stroke") else None
+            w = int(pr.get("width", 3))
+            kind = pr.get("kind")
+            if kind == "polygon":
+                pts = [tuple(pt) for pt in pr["points"]]
+                d.polygon(pts, fill=fill)
+                if stroke:
+                    d.line(pts + [pts[0]], fill=stroke, width=w, joint="curve")
+            elif kind == "ellipse":
+                d.ellipse(pr["box"], fill=fill, outline=stroke, width=w)
+            elif kind == "line":
+                d.line([tuple(pr["p1"]), tuple(pr["p2"])], fill=stroke or fill, width=w)
+            elif kind == "arc":
+                d.arc(pr["box"], pr.get("start", 0), pr.get("end", 360), fill=stroke or fill, width=w)
+
     def draw_rule(self, layer, el, t):
         at = el.get("at", 0.0)
         if t < at:
@@ -326,7 +355,25 @@ class Scene:
             out.append((wd.x, wd.y + dy, wd.x + w, wd.y + dy + size * 1.15, wd.w))
         return out
 
-    def collisions(self, step=0.1, margin=6):
+    def _shape_boxes(self, el, t):
+        at = el.get("at", 0.0)
+        if t < at:
+            return []
+        o = el.get("out") or {}
+        if o.get("at") is not None and t >= o["at"] + o.get("dur", 0.5):
+            return []
+        out = []
+        for pr in el.get("prims", []):
+            if pr.get("kind") == "polygon" and pr.get("stroke"):
+                xs = [p[0] for p in pr["points"]]
+                ys = [p[1] for p in pr["points"]]
+                out.append((min(xs), min(ys), max(xs), max(ys), "shape"))
+            elif pr.get("kind") == "ellipse":
+                b = pr["box"]
+                out.append((b[0], b[1], b[2], b[3], "shape"))
+        return out
+
+    def collisions(self, step=0.1, margin=6, safe=60):
         """Any two words from different text blocks drawn over each other, ever.
 
         A collision is a layout error, not a taste call: if an outgoing line and an
@@ -334,7 +381,8 @@ class Scene:
         renderer refuses to render a scene that has one.
         """
         hits = []
-        blocks = [e for e in self.elements if e["type"] == "text"]
+        blocks = [e for e in self.elements
+                  if e["type"] == "text" and e.get("group", "type") == "type"]
         t = 0.0
         while t <= self.duration:
             live = [(i, b, self.word_boxes(b, t)) for i, b in enumerate(blocks)]
@@ -346,6 +394,20 @@ class Scene:
                                     wa[1] < wb[3] - margin and wb[1] < wa[3] - margin):
                                 hits.append({"t": round(t, 2), "a": wa[4], "b": wb[4],
                                              "box_a": [round(v) for v in wa[:4]],
+                                             "box_b": [round(v) for v in wb[:4]]})
+            # a drawn shape may not cross a caption, and nothing may leave the safe area
+            shapes = [e for e in self.elements if e["type"] == "shape"]
+            for se in shapes:
+                for sb in self._shape_boxes(se, t):
+                    if (sb[0] < safe or sb[2] > self.W - safe):
+                        hits.append({"t": round(t, 2), "a": "shape", "b": "safe margin",
+                                     "box_a": [round(v) for v in sb[:4]], "box_b": [0, 0, 0, 0]})
+                    for _, b, boxes in live:
+                        for wb in boxes:
+                            if (sb[0] < wb[2] - margin and wb[0] < sb[2] - margin and
+                                    sb[1] < wb[3] - margin and wb[1] < sb[3] - margin):
+                                hits.append({"t": round(t, 2), "a": "shape", "b": wb[4],
+                                             "box_a": [round(v) for v in sb[:4]],
                                              "box_b": [round(v) for v in wb[:4]]})
             t += step
         # keep one hit per (time, pair) so the report stays readable
@@ -369,6 +431,8 @@ class Scene:
                 self.draw_rule(img, el, t)
             elif kind == "panel":
                 self.draw_panel(img, el, t)
+            elif kind == "shape":
+                self.draw_shape(img, el, t)
             elif kind == "chip":
                 self.draw_chip(img, el, t)
         img = Image.alpha_composite(img, self.vignette)
