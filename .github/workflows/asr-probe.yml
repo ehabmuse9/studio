@@ -1,0 +1,43 @@
+name: asr-probe
+# One-off measurement: does faster-whisper medium fit on the runner, and how does
+# it handle his Egyptian Arabic? Reads the take from storage, prints numbers and
+# transcript. Writes nothing to the database and touches no queue.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "faster-whisper model"
+        required: false
+        default: "medium"
+      take_path:
+        description: "storage path of the take"
+        required: false
+        default: "ehab/3edcf19f-20be-40d0-a293-3f58ce9ca91b/1796732616269-project001-take.ogg"
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: free disk and show the box
+        run: |
+          nproc; free -m; df -h / | tail -1
+      - name: install faster-whisper
+        run: pip install --quiet faster-whisper
+      - name: cache model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/whisper
+          key: whisper-${{ inputs.model }}-int8-v1
+      - name: probe
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: pmasbjnnzkfrnqpolnzi
+          ASR_MODEL: ${{ inputs.model }}
+          TAKE_PATH: ${{ inputs.take_path }}
+        run: python .github/scripts/asr_probe.py
