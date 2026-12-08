@@ -680,6 +680,7 @@
   }
 
   function rStyle() {
+    if (!S.sel && S.projects.length) { S.sel = S.projects[0].id; rememberSel(); }
     var html = selBar() + '<h2 class="sec">الستايل البصري</h2>';
     if (!stylesState.tried) {
       html += '<div class="card"><div class="empty">بيحمّل الستايلات…</div></div>';
