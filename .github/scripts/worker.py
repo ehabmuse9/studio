@@ -250,6 +250,17 @@ def raw_upload(h, path, data, ctype):
         return r.status
 
 
+def raw_stat(h, path):
+    hh = dict(h)
+    hh["Range"] = "bytes=0-0"
+    req = urllib.request.Request(BASE + path, headers=hh)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status, r.headers.get("Content-Range") or r.headers.get("Content-Length")
+    except urllib.error.HTTPError as e:
+        return e.code, None
+
+
 def probe_seconds(path):
     out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
                           "-of", "csv=p=0", path], capture_output=True, text=True, check=True)
@@ -294,8 +305,12 @@ def h_audio_clean(h, job):
     after = probe_seconds(dst)
     with open(dst, "rb") as f:
         data = f.read()
-    out_path = "%s/cleaned-%s.mp3" % (os.path.dirname(src_path), os.path.basename(dst))
-    raw_upload(h, "/storage/v1/object/voice/" + out_path, data, "audio/mpeg")
+    stem = os.path.splitext(os.path.basename(src_path))[0]
+    out_path = "%s/%s-cleaned.mp3" % (os.path.dirname(src_path), stem)
+    up = raw_upload(h, "/storage/v1/object/voice/" + out_path, data, "audio/mpeg")
+    st2, cr = raw_stat(h, "/storage/v1/object/voice/" + out_path)
+    if st2 not in (200, 206):
+        raise RuntimeError("cleaned upload not readable back: upload=%s read=%s path=%s" % (up, st2, out_path))
     patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id,
           {"status": "cleaned", "preset": preset, "cleaned_path": out_path,
            "cleaned_bytes": len(data), "cleaned_duration_ms": int(round(after * 1000)),
