@@ -590,6 +590,72 @@ def _align_words(asr_words, script_text):
     return out, stats
 
 
+def _wav16(src, out):
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", src, "-ac", "1", "-ar", "16000", out],
+                   check=True)
+    return out
+
+
+def _forced_align(wav_path, words):
+    """Word boundaries measured on the audio, not guessed by the recogniser.
+
+    The transcript is the input; the waveform decides where each word starts and
+    ends. Arabic goes through uroman because the MMS_FA aligner reads a Latin
+    token set. Returns (words, engine) and raises nothing the caller has to
+    handle: an unavailable aligner comes back as (None, reason).
+    """
+    try:
+        import array as _array
+        import wave as _wave
+        import torch
+        import torchaudio
+        import uroman
+    except Exception as exc:
+        return None, "aligner not installed: %s" % exc
+    bundle = torchaudio.pipelines.MMS_FA
+    model = bundle.get_model().eval()
+    tokenizer = bundle.get_tokenizer()
+    aligner = bundle.get_aligner()
+    with _wave.open(wav_path, "rb") as wf:
+        sr = wf.getframerate()
+        raw = wf.readframes(wf.getnframes())
+    pcm = _array.array("h")
+    pcm.frombytes(raw)
+    wav = torch.tensor(pcm, dtype=torch.float32).unsqueeze(0) / 32768.0
+    if sr != bundle.sample_rate:
+        wav = torchaudio.functional.resample(wav, sr, bundle.sample_rate)
+    if wav.shape[0] > 1:
+        wav = wav.mean(dim=0, keepdim=True)
+    romanizer = uroman.Uroman()
+    rom = []
+    for w in words:
+        try:
+            t = romanizer.romanize_string(w.get("w") or "").lower()
+        except Exception:
+            t = ""
+        t = "".join(ch for ch in t if ch.isalpha() or ch == "'")
+        rom.append(t or "a")
+    token_lists = tokenizer(rom)
+    token_lists = [(x if x else tokenizer(["a"])[0]) for x in token_lists]
+    with torch.inference_mode():
+        emission, _ = model(wav)
+    spans_per_word = aligner(emission[0], token_lists)
+    sec_per_frame = (wav.shape[1] / float(bundle.sample_rate)) / float(emission.shape[1])
+    out = []
+    for idx, spans in enumerate(spans_per_word):
+        if not spans or idx >= len(words):
+            continue
+        item = dict(words[idx])
+        item["start_whisper"] = item.get("start")
+        item["end_whisper"] = item.get("end")
+        item["start"] = round(float(spans[0].start) * sec_per_frame, 3)
+        item["end"] = round(float(spans[-1].end) * sec_per_frame, 3)
+        out.append(item)
+    if not out:
+        return None, "aligner returned no spans"
+    return out, "mms_fa"
+
+
 def h_transcribe(h, job):
     """Word-level transcript: large-v3 for the ear, his own script for the spelling.
 
@@ -633,6 +699,21 @@ def h_transcribe(h, job):
             # no script to align to: the heard words are a draft, not a caption track.
             stats["needs_correction"] = True
         transcript = (" ".join(w["w"] for w in words).strip() if source == "script" else raw_text)
+        # Same path for every take: whatever transcript we have, the audio decides
+        # where each word starts and ends.
+        aligned = None
+        align_note = ""
+        try:
+            _wav16(src, os.path.join(work, "align16.wav"))
+            aligned, align_note = _forced_align(os.path.join(work, "align16.wav"), words)
+        except Exception as exc:
+            align_note = "alignment failed: %s" % exc
+        if aligned:
+            words = aligned
+            stats["aligner"] = "mms_fa"
+        else:
+            stats["aligner"] = "whisper"
+            stats["align_note"] = str(align_note)[:200]
         patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id,
               {"transcript": transcript,
                "transcript_raw": raw_text,
@@ -654,6 +735,7 @@ def h_transcribe(h, job):
             pass
         raise
     return {"take_id": take_id, "model": model_name, "source": source,
+            "aligner": stats.get("aligner"), "align_note": stats.get("align_note"),
             "words": len(words), "heard_words": len(raw_words),
             "script_tokens": stats.get("script_tokens", 0), "matched": stats.get("matched", 0),
             "fixed": stats.get("fixed", 0), "coverage": stats.get("coverage", 0.0),
