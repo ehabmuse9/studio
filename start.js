@@ -1,0 +1,313 @@
+/* ابدأ من هنا + صفحة المشروع — إضافات على app.js، مفيش لمس للموجود */
+(function () {
+  'use strict';
+
+  var SB = 'https://pmasbjnnzkfrnqpolnzi.supabase.co';
+  var KEY = 'sb_publishable_PdQfhO9DjlIRVieWg7I0-Q_i_L9A2a0';
+
+  /* حالة كل خطوة في دورة العمل. بتتغير هنا بس، والصفحة بتقراها. */
+  var STEP_STATE = {
+    voice: 'building',
+    plan: 'later',
+    visuals: 'manual',
+    assembly: 'later',
+    delivery: 'later'
+  };
+
+  var STATE_LABEL = {
+    working: 'شغال',
+    partial: 'جزئي',
+    manual: 'يدوي',
+    building: 'قيد التنفيذ',
+    later: 'لسه مش موجود'
+  };
+
+  var C = { projects: [], ideas: [], scripts: [], scenes: [], outputs: [], pubs: [], jobs: [], cmds: [], loaded: false };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function safeUrl(u) { return /^https?:\/\//i.test(String(u || '')) ? String(u) : ''; }
+
+  function token() {
+    try {
+      var raw = localStorage.getItem('sb-pmasbjnnzkfrnqpolnzi-auth-token');
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      return o && o.access_token ? o.access_token : null;
+    } catch (e) { return null; }
+  }
+
+  function headers() {
+    return { apikey: KEY, Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' };
+  }
+
+  async function q(path) {
+    var r = await fetch(SB + '/rest/v1/' + path, { headers: headers() });
+    if (!r.ok) throw new Error('read ' + path + ' ' + r.status);
+    return await r.json();
+  }
+
+  async function rpc(fn, args) {
+    var r = await fetch(SB + '/rest/v1/rpc/' + fn, { method: 'POST', headers: headers(), body: JSON.stringify(args || {}) });
+    var txt = await r.text();
+    if (!r.ok) throw new Error('rpc ' + fn + ' ' + r.status + ' ' + txt.slice(0, 160));
+    return txt ? JSON.parse(txt) : null;
+  }
+
+  function when(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts), diff = (Date.now() - d.getTime()) / 1000;
+    if (diff < 60) return 'دلوقتي';
+    if (diff < 3600) return 'من ' + Math.floor(diff / 60) + ' دقيقة';
+    if (diff < 86400) return 'من ' + Math.floor(diff / 3600) + ' ساعة';
+    if (diff < 604800) return 'من ' + Math.floor(diff / 86400) + ' يوم';
+    return d.toLocaleDateString('ar-EG');
+  }
+
+  function stageName(k) {
+    return ({ backlog: 'أفكار مستقبلية', prep: 'تحضير واسكريبت', prod: 'مونتاج وإنتاج', pub: 'تم النشر' })[k] || (k || '—');
+  }
+  function kindName(k) {
+    return ({ idea: 'فكرة', critique: 'نقد سكربت', polish: 'تحسين سكربت', stills: 'صور/لقطات', flow: 'Flow', voice: 'صوت', publish: 'نشر', muse: 'Muse', image: 'صورة', video: 'فيديو', keyframe: 'كيفريم' })[k] || (k || '—');
+  }
+  function jobStateName(s) {
+    return ({ queued: 'في الطابور', active: 'شغال', done: 'تم', failed: 'فشل', cancelled: 'ملغي', needs_browser: 'محتاج متصفح', awaiting_approval: 'مستني موافقة' })[s] || (s || '—');
+  }
+
+  async function load() {
+    if (!token()) return false;
+    var res = await Promise.all([
+      q('projects?select=id,title,stage,seed,updated_at,created_at&order=updated_at.desc'),
+      q('ideas?select=id,project_id,status'),
+      q('script_versions?select=id,project_id'),
+      q('scenes?select=id,project_id'),
+      q('production_outputs?select=id,project_id,label,kind,status,drive_url'),
+      q('publishing_requests?select=id,project_id,status,created_at,review_note'),
+      q('jobs?select=id,project_id,kind,status,reason,created_at&order=created_at.desc&limit=60'),
+      q('commands?select=id,project_id,kind,status,note,created_at&order=created_at.desc&limit=60')
+    ]);
+    C.projects = res[0] || []; C.ideas = res[1] || []; C.scripts = res[2] || []; C.scenes = res[3] || [];
+    C.outputs = res[4] || []; C.pubs = res[5] || []; C.jobs = res[6] || []; C.cmds = res[7] || [];
+    C.loaded = true;
+    return true;
+  }
+
+  function selId() {
+    var v = null;
+    try { v = localStorage.getItem('studio.sel'); } catch (e) {}
+    if (v && C.projects.some(function (p) { return p.id === v; })) return v;
+    return C.projects.length ? C.projects[0].id : null;
+  }
+  function proj() { var id = selId(); return C.projects.filter(function (p) { return p.id === id; })[0] || null; }
+  function byProj(list, id) { return list.filter(function (x) { return x.project_id === id; }); }
+
+  /* الخطوات المكتملة والناقصة لمشروع */
+  function checklist(id) {
+    var ideas = byProj(C.ideas, id), scripts = byProj(C.scripts, id), scenes = byProj(C.scenes, id);
+    var outs = byProj(C.outputs, id), pubs = byProj(C.pubs, id);
+    return [
+      { key: 'idea', label: 'فكرة محفوظة', done: ideas.length > 0, tab: 'ideas', count: ideas.length },
+      { key: 'script', label: 'نسخة سكربت', done: scripts.length > 0, tab: 'scripts', count: scripts.length },
+      { key: 'board', label: 'مشاهد', done: scenes.length > 0, tab: 'board', count: scenes.length },
+      { key: 'prod', label: 'مخرج واحد على الأقل', done: outs.some(function (o) { return o.status === 'generated' || o.status === 'approved'; }), tab: 'prod', count: outs.length },
+      { key: 'pub', label: 'طلب نشر', done: pubs.length > 0, tab: 'review', count: pubs.length }
+    ];
+  }
+
+  function nextAction(id) {
+    var list = checklist(id);
+    var missing = list.filter(function (s) { return !s.done; });
+    if (!missing.length) return { text: 'المشروع كامل لحد طلب النشر. راجع المخرجات أو ابعت طلب نشر جديد.', tab: 'review' };
+    var m = missing[0];
+    var text = ({
+      idea: 'اكتب بذرة الفكرة واحفظها في محرك الأفكار.',
+      script: 'اكتب السكربت واحفظ أول نسخة.',
+      board: 'حوّل السكربت لمشاهد في الستوري بورد.',
+      prod: 'سجّل أو ولّد المخرج الأول (صورة/صوت/فيديو) في مركز الإنتاج.',
+      pub: 'اعمل طلب نشر وابعته للمراجعة.'
+    })[m.key];
+    return { text: text, tab: m.tab };
+  }
+
+  function blockedFor(id) {
+    var out = [];
+    C.jobs.forEach(function (j) {
+      if (j.project_id !== id) return;
+      if (j.status === 'needs_browser' || j.status === 'awaiting_approval' || j.status === 'failed') {
+        out.push({ what: kindName(j.kind), state: jobStateName(j.status), why: j.reason || '', at: j.created_at });
+      }
+    });
+    C.cmds.forEach(function (c) {
+      if (c.project_id !== id) return;
+      if (c.status === 'needs_browser' || c.status === 'awaiting_approval' || c.status === 'failed') {
+        if (out.some(function (o) { return o.what === kindName(c.kind) && o.state === jobStateName(c.status); })) return;
+        out.push({ what: kindName(c.kind), state: jobStateName(c.status), why: c.note || '', at: c.created_at });
+      }
+    });
+    return out.slice(0, 8);
+  }
+
+  function openTab(name) {
+    var b = document.querySelector('nav.tabs button[data-tab="' + name + '"]');
+    if (b) b.click();
+  }
+
+  /* ------------------------------------------------ ابدأ من هنا */
+  function renderStart() {
+    var steps = [
+      { n: 1, title: 'الفكرة', tab: 'ideas', state: 'partial', body: 'اكتب بذرة الفكرة (كلمة، موقف، غلطة حقيقية) واحفظها. زر الطابور بيكتب هوكات من قواعد نصية، مش من موديل.' },
+      { n: 2, title: 'السكربت', tab: 'scripts', state: 'partial', body: 'اكتب الهوك والجسم والقفلة، وكل حفظ بيعمل نسخة جديدة. النقد بيعد الكلمات ويشوف كلمات ممنوعة وحشو.' },
+      { n: 3, title: 'الصوت الخام', tab: 'voice', state: STEP_STATE.voice, body: 'هترفع تسجيلك من الموبايل، والنظام ينضفه ويقص السكتات الطويلة ويفرغ الكلام.' },
+      { n: 4, title: 'خطة المونتاج', tab: 'plan', state: STEP_STATE.plan, body: 'خطة مبنية على التسجيل الفعلي: لكل جزء توقيت ونص ومشهد ونوع فيجوال.' },
+      { n: 5, title: 'المكتبة والأصول', tab: 'lib', state: 'partial', body: 'أصول الستوديو بمصادرها وتراخيصها، وبتتسجل جنب المشهد اللي محتاجها.' },
+      { n: 6, title: 'الإنتاج البصري', tab: 'prod', state: STEP_STATE.visuals, body: 'Muse للصور (صور بس على حسابه)، وFlow للحركة (حدود مجانية حوالي 5 مقاطع في اليوم، 8 ثواني، 720p).' },
+      { n: 7, title: 'التجميع والتصدير', tab: 'prod', state: STEP_STATE.assembly, body: 'مونتاج على تايم لاين واحدة وتصدير MP4 عمودي 1080×1920.' },
+      { n: 8, title: 'المراجعة والموافقة', tab: 'review', state: 'working', body: 'طلب نشر، موافقة المالك بملاحظة، وكل قرار بيتسجل في سجل العمليات.' },
+      { n: 9, title: 'التسليم', tab: 'review', state: STEP_STATE.delivery, body: 'باكدج التسليم: الفيديو، الصوت النظيف والأصلي، الترجمة، الثمبنيل، خطة المونتاج، والأصول بتراخيصها.' }
+    ];
+
+    var html = '<h2 class="sec">ابدأ من هنا</h2>' +
+      '<div class="card"><div class="nm">دورة العمل من الفكرة للفيديو النهائي</div>' +
+      '<div class="mini" style="margin-top:6px">كل خطوة مكتوب جنبها حالتها الحقيقية. الخطوة مبتتحسبش شغالة غير لما تكون بتعمل حاجة فعلًا.</div>' +
+      '<div class="chips" style="margin-top:10px"><span class="chip">' + STATE_LABEL.working + '</span><span class="chip">' + STATE_LABEL.partial + '</span><span class="chip">' + STATE_LABEL.manual + '</span><span class="chip">' + STATE_LABEL.building + '</span><span class="chip">' + STATE_LABEL.later + '</span></div></div>';
+
+    html += '<div class="card list">';
+    steps.forEach(function (s) {
+      var label = STATE_LABEL[s.state] || s.state;
+      var cls = s.state === 'working' ? ' st-done' : (s.state === 'partial' ? ' st-pending' : '');
+      html += '<div class="it"><div class="body">' +
+        '<div class="nm">' + s.n + '. ' + esc(s.title) + '</div>' +
+        '<div class="meta">' + esc(s.body) + '</div>' +
+        '<div class="chips"><span class="chip' + cls + '">' + esc(label) + '</span>' +
+        '<button class="btn sm" data-hub="tab" data-target="' + esc(s.tab) + '">افتح</button></div>' +
+        '</div></div>';
+    });
+    html += '</div>';
+
+    var p = proj();
+    if (p) {
+      var na = nextAction(p.id);
+      html += '<h2 class="sec">إيه اللي عليك دلوقتي</h2><div class="card">' +
+        '<div class="nm">' + esc(p.title) + '</div>' +
+        '<div class="meta">' + esc(na.text) + '</div>' +
+        '<div class="row" style="margin-top:10px"><button class="btn pri" data-hub="tab" data-target="' + esc(na.tab) + '">روح للخطوة</button>' +
+        '<button class="btn" data-hub="tab" data-target="proj">تفاصيل المشروع</button></div></div>';
+    }
+
+    html += '<h2 class="sec">كل تاب بيعمل إيه</h2><div class="card"><div class="note">' +
+      'لوحة التحكم: أرقام الستوديو وآخر الحركة. ' +
+      'خط الإنتاج: إنشاء مشروع ونقله بين المراحل. ' +
+      'محرك الأفكار: حفظ الأفكار وهوكات مبدئية. ' +
+      'ورشة السكربت: نسخ السكربت والنقد والتحسين. ' +
+      'ستوري بورد: مشاهد المشروع بالثواني. ' +
+      'مركز الإنتاج: المخرجات وأوامر التوليد. ' +
+      'المكتبة: الأصول ومصادرها. ' +
+      'الذاكرة الإبداعية: القواعد اللي بتمشي عليها الأفكار. ' +
+      'الأداء: متابعة أرقام الفيديوهات (فاضي لحد دلوقتي). ' +
+      'الأرشيف: أرشيف الموقع القديم. ' +
+      'الفريق: الأعضاء والصلاحيات. ' +
+      'المراجعة: طلبات النشر والموافقات. ' +
+      'أرقام القناة: أرقام تيك توك الحقيقية.' +
+      '</div></div>';
+
+    el('tab-start').innerHTML = html;
+  }
+
+  /* ------------------------------------------------ صفحة المشروع */
+  function renderProj() {
+    var opts = C.projects.map(function (p) {
+      return '<option value="' + esc(p.id) + '"' + (p.id === selId() ? ' selected' : '') + '>' + esc(p.title || 'بدون عنوان') + '</option>';
+    }).join('');
+    var html = '<h2 class="sec">المشروع</h2><div class="card"><label class="lbl">اختار المشروع</label>' +
+      '<select id="hub_proj">' + opts + '</select></div>';
+
+    var p = proj();
+    if (!p) {
+      el('tab-proj').innerHTML = html + '<div class="card"><div class="empty">مفيش مشاريع لسه</div></div>';
+      return;
+    }
+
+    var list = checklist(p.id);
+    var na = nextAction(p.id);
+    var blocked = blockedFor(p.id);
+    var outs = byProj(C.outputs, p.id);
+
+    html += '<div class="card"><div class="nm">' + esc(p.title) + '</div>' +
+      '<div class="chips" style="margin-top:8px"><span class="chip st">' + esc(stageName(p.stage)) + '</span>' +
+      '<span class="chip">آخر تحديث ' + esc(when(p.updated_at || p.created_at)) + '</span></div>' +
+      (p.seed ? '<div class="meta" style="margin-top:8px">' + esc(String(p.seed).slice(0, 220)) + '</div>' : '') + '</div>';
+
+    html += '<h2 class="sec">المهام المكتملة</h2><div class="card"><div class="chips">' +
+      list.map(function (s) {
+        return '<span class="chip' + (s.done ? ' st-done' : '') + '">' + (s.done ? '✓ ' : '✗ ') + esc(s.label) + (s.count ? ' (' + s.count + ')' : '') + '</span>';
+      }).join('') + '</div></div>';
+
+    html += '<h2 class="sec">الخطوة الجاية</h2><div class="card"><div class="meta">' + esc(na.text) + '</div>' +
+      '<div class="row" style="margin-top:10px"><button class="btn pri" data-hub="tab" data-target="' + esc(na.tab) + '">افتح</button></div></div>';
+
+    html += '<h2 class="sec">متوقف ومستني <span class="mini">· ' + blocked.length + '</span></h2><div class="card list">';
+    if (!blocked.length) html += '<div class="empty">مفيش حاجة متوقفة على المشروع ده</div>';
+    blocked.forEach(function (b) {
+      html += '<div class="it"><div class="body"><div class="nm">' + esc(b.what) + ' · ' + esc(b.state) + '</div>' +
+        (b.why ? '<div class="meta">' + esc(String(b.why).slice(0, 200)) + '</div>' : '') +
+        '<div class="chips"><span class="chip">' + esc(when(b.at)) + '</span></div></div></div>';
+    });
+    html += '</div>';
+
+    html += '<h2 class="sec">الملفات والمخرجات <span class="mini">· ' + outs.length + '</span></h2><div class="card list">';
+    if (!outs.length) html += '<div class="empty">مفيش مخرجات مسجلة على المشروع ده</div>';
+    outs.forEach(function (o) {
+      var u = safeUrl(o.drive_url);
+      html += '<div class="it"><div class="body"><div class="nm">' + esc(o.label || o.kind) + '</div>' +
+        '<div class="chips"><span class="chip">' + esc(o.kind) + '</span><span class="chip st-' + esc(o.status) + '">' + esc(o.status) + '</span></div>' +
+        (u ? '<div class="row" style="margin-top:6px"><a class="btn sm" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">فتح ↗</a></div>' : '') +
+        '</div></div>';
+    });
+    html += '</div>';
+
+    el('tab-proj').innerHTML = html;
+  }
+
+  function renderAll() { try { renderStart(); } catch (e) {} try { renderProj(); } catch (e) {} }
+
+  /* ------------------------------------------------ wiring */
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-hub]') : null;
+    if (!t) return;
+    var what = t.getAttribute('data-hub');
+    if (what === 'tab') { openTab(t.getAttribute('data-target')); }
+  });
+
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'hub_proj') {
+      try { localStorage.setItem('studio.sel', e.target.value); } catch (err) {}
+      renderAll();
+    }
+  });
+
+  var booted = false;
+  async function boot() {
+    if (booted) return;
+    if (!token()) return;
+    var login = el('login');
+    if (login && !login.classList.contains('hide')) return;
+    try { await load(); } catch (e) { return; }
+    booted = true;
+    renderAll();
+  }
+
+  var tries = 0;
+  var timer = setInterval(function () {
+    tries++;
+    boot().then(function () { if (booted) clearInterval(timer); });
+    if (tries > 60) clearInterval(timer);
+  }, 800);
+
+  var style = document.createElement('style');
+  style.textContent = '.hub-badge{display:inline-block;min-width:18px;padding:0 5px;margin-inline-start:6px;border-radius:9px;background:#2b3a4d;color:#cfe0f0;font-size:11px;line-height:18px;text-align:center}';
+  document.head.appendChild(style);
+})();
