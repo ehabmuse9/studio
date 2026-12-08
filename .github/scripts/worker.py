@@ -341,6 +341,10 @@ def main():
     if st == 200:
         print("waiting: %s" % json.dumps(left))
 
+    # a completed pass: the site shows this instead of guessing whether a worker is alive
+    patch(h, "/rest/v1/workers?id=eq.%s" % WORKER_ID, {"last_seen_at": now(), "last_ok_at": now()})
+    print("worker stamp written")
+
     if "--show-last" in sys.argv:
         st, job = call("/rest/v1/jobs?select=id,kind,status,attempts,claimed_by,created_at,"
                        "started_at,finished_at,error,result&order=created_at.desc&limit=1", headers=h)

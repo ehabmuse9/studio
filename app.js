@@ -10,6 +10,7 @@
     session: null, profile: null, email: null,
     projects: [], assets: [], cats: [], identity: [], ideas: [], scripts: [],
     scenes: [], outputs: [], memory: [], perf: [], events: [], commands: [],
+    workers: [], results: [],
     sel: null, loadedAt: null, errors: [], counts: {}, tab: 'dash'
   };
 
@@ -115,11 +116,14 @@
       one('creative_memory', function (q) { return q.order('created_at', { ascending: false }).limit(300); }),
       one('performance_entries', function (q) { return q.order('measured_at', { ascending: false }).limit(300); }),
       one('project_events', function (q) { return q.order('at', { ascending: false }).limit(150); }),
-      one('commands', function (q) { return q.order('created_at', { ascending: false }).limit(150); })
+      one('commands', function (q) { return q.order('created_at', { ascending: false }).limit(150); }),
+      one('workers', function (q) { return q.order('last_seen_at', { ascending: false }).limit(5); }),
+      one('command_results', function (q) { return q.order('created_at', { ascending: false }).limit(200); })
     ]);
     S.projects = lists[0]; S.assets = lists[1]; S.cats = lists[2]; S.identity = lists[3];
     S.ideas = lists[4]; S.scripts = lists[5]; S.scenes = lists[6]; S.outputs = lists[7];
     S.memory = lists[8]; S.perf = lists[9]; S.events = lists[10]; S.commands = lists[11];
+    S.workers = lists[12]; S.results = lists[13];
     S.loadedAt = new Date();
     var bad = S.errors.length;
     setDot(bad === 0);
@@ -198,6 +202,29 @@
     if (res.error) { fail('delete ' + table, res.error); return null; }
     return true;
   }
+  function relTime(m) {
+    if (m < 1) return 'دلوقتي';
+    if (m < 60) return 'من ' + m + ' دقيقة';
+    var h = Math.round(m / 60);
+    if (h < 24) return 'من ' + h + ' ساعة';
+    return 'من ' + Math.round(h / 24) + ' يوم';
+  }
+  function workerState() {
+    var w = (S.workers && S.workers[0]) || null;
+    var last = w ? (w.last_ok_at || w.last_seen_at) : null;
+    if (!last) return { known: false, stale: true, since: 'ولا مرة' };
+    var mins = Math.round((Date.now() - new Date(last).getTime()) / 60000);
+    return { known: true, mins: mins, stale: mins > 45, since: relTime(mins) };
+  }
+  function workerRow() {
+    var ws = workerState();
+    var waiting = S.commands.filter(function (c) { return c.status === 'queued'; }).length;
+    var txt = ws.known
+      ? ('آخر دورة كاملة للـworker: ' + ws.since + ' · ' + waiting + ' أمر مستني')
+      : ('الـworker لسه مسجلش ولا دورة · ' + waiting + ' أمر مستني');
+    return '<div class="row"><span class="dot ' + (ws.stale ? 'off' : 'on') + '"></span>' +
+      '<span class="mini' + (ws.stale ? ' warn' : '') + '">' + txt + '</span></div>';
+  }
   async function queueCommand(kind, projectId, label, payload) {
     var row = await insert('commands', {
       kind: kind,
@@ -206,7 +233,12 @@
       payload: payload || {},
       status: 'queued'
     });
-    if (row) toast('اتسجل في الطابور. مفيش worker شغّال، فمش هيتنفّذ لوحده.');
+    if (row) {
+      var ws = workerState();
+      toast(ws.stale
+        ? ('اتسجل في الطابور. الـworker آخر دورة ليه ' + ws.since + '، فالأمر مستني لحد ما يشتغل.')
+        : ('اتسجل في الطابور — الـworker هيلقطه في أول دورة (آخر دورة ' + ws.since + ').'));
+    }
     return row;
   }
 
@@ -248,6 +280,7 @@
     var html = '<h2 class="sec">الحالة</h2><div class="card">' +
       '<div class="row"><span class="dot ' + (S.errors.length ? 'off' : 'on') + '"></span>' +
       '<span class="mini">' + (S.errors.length ? 'في ' + S.errors.length + ' استعلام فشل' : 'متصل بـ Supabase وقارئ البيانات منها') + '</span></div>' +
+      workerRow() +
       '<div class="mini" style="margin-top:6px">الحساب: ' + esc(S.email || '—') + ' · الدور: ' + esc(S.profile ? S.profile.role : '—') + '</div>' +
       '<div class="mini">آخر تحميل: ' + esc(S.loadedAt ? S.loadedAt.toLocaleTimeString('ar-EG') : '—') + '</div>' +
       '<div class="mini">المصدر: ' + esc(SB_URL.replace('https://', '')) + '</div>' +
@@ -315,7 +348,7 @@
       '<div><label class="lbl">مشروع مرتبط (اختياري)</label><select id="idea_proj"><option value="">بدون</option>' + projOptions() + '</select></div></div>' +
       '<div class="row" style="margin-top:12px"><button class="btn pri" data-act="addidea">احفظ الفكرة</button>' +
       '<button class="btn" data-act="queue" data-kind="idea">اطلب توليد من الطابور</button></div>' +
-      '<div class="note">الحفظ بيتم في جدول ideas. زر الطابور بيسجل أمر للـworker — ومفيش worker شغّال دلوقتي.</div></div>';
+      '<div class="note">الحفظ بيتم في جدول ideas. زر الطابور بيسجل أمر للـworker، والـworker بيلقطه في أول دورة ليه — مش في نفس اللحظة.</div></div>';
     html += '<h2 class="sec">الأفكار <span class="mini">· ' + S.ideas.length + '</span></h2><div class="card list">';
     if (!S.ideas.length) html += '<div class="empty">مفيش أفكار محفوظة لسه</div>';
     S.ideas.slice(0, 40).forEach(function (i) {
@@ -337,6 +370,21 @@
   }
 
   /* ---------------- 4. script workshop ---------------- */
+  function lastCriticCard(pid) {
+    var cmd = null;
+    S.commands.forEach(function (c) {
+      if (c.kind === 'critique' && c.project_id === pid && (!cmd || c.created_at > cmd.created_at)) cmd = c;
+    });
+    if (!cmd) return '';
+    var res = null;
+    (S.results || []).forEach(function (r) {
+      if (r.command_id === cmd.id && (!res || r.created_at > res.created_at)) res = r;
+    });
+    var st = res ? res.status : cmd.status;
+    var body = (res && res.note) ? res.note : (st === 'queued' ? 'الأمر في الطابور، مستني الـworker.' : 'مفيش نتيجة مسجلة.');
+    return '<h2 class="sec">آخر نقد <span class="mini">· ' + esc(statusName(st)) + ' · ' + esc(when(cmd.created_at)) + '</span></h2>' +
+      '<div class="card"><div class="note' + (st === 'failed' ? ' warn' : '') + '">' + esc(body) + '</div></div>';
+  }
   function rScripts() {
     var html = selBar();
     if (!S.projects.length) { el('tab-scripts').innerHTML = html; return; }
@@ -352,6 +400,7 @@
       '<button class="btn" data-act="queue" data-kind="critique">نقد</button>' +
       '<button class="btn" data-act="queue" data-kind="polish">تحسين وتقصير</button></div>' +
       '<div class="note">كل حفظ بيعمل نسخة جديدة في script_versions — مفيش نسخة قديمة بتتمسح.</div></div>';
+    html += lastCriticCard(S.sel);
     html += '<h2 class="sec">النسخ <span class="mini">· ' + versions.length + '</span></h2><div class="card list">';
     if (!versions.length) html += '<div class="empty">مفيش نسخ محفوظة</div>';
     versions.slice(0, 20).forEach(function (v) {
@@ -406,7 +455,7 @@
       '<button class="btn" data-act="queue" data-kind="stills">صور/لقطات</button>' +
       '<button class="btn" data-act="queue" data-kind="flow">تشغيل Flow</button>' +
       '<button class="btn" data-act="queue" data-kind="voice">توليد صوت</button></div>' +
-      '<div class="note warn">Flow وMuse محتاجين جلسة متصفح. الأوامر بتتسجل في commands وبس — مفيش تنفيذ تلقائي، ومفيش كريدت بيتصرف من غير موافقة.</div></div>';
+      '<div class="note warn">Flow وMuse محتاجين جلسة متصفح. الأوامر بتتسجل في commands والـworker بيلقطها، بس Flow وMuse محتاجين جلسة متصفح فبيوقفوا لحد ما حد يشغّلهم. مفيش كريدت بيتصرف من غير موافقة.</div></div>';
     html += '<h2 class="sec">المخرجات <span class="mini">· ' + outs.length + '</span></h2><div class="card list">';
     if (!outs.length) html += '<div class="empty">مفيش مخرجات مسجّلة</div>';
     outs.forEach(function (o) {
