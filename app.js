@@ -627,29 +627,29 @@
     el('tab-memory').innerHTML = html;
   }
 
-  /* ---------------- 9. performance ---------------- */
+  /* ---------------- 9. performance — one tab, fed by the channel numbers ---------------- */
   function rPerf() {
-    var html = selBar();
-    if (!S.projects.length) { el('tab-perf').innerHTML = html; return; }
-    var rows = S.perf.filter(function (p) { return p.project_id === S.sel; });
-    html += '<h2 class="sec">قراءة جديدة</h2><div class="card">' +
-      '<div class="grid2"><div><label class="lbl">مشاهدات</label><input id="pf_views" inputmode="numeric"></div>' +
-      '<div><label class="lbl">لايكات</label><input id="pf_likes" inputmode="numeric"></div>' +
-      '<div><label class="lbl">تعليقات</label><input id="pf_comments" inputmode="numeric"></div>' +
-      '<div><label class="lbl">حفظ</label><input id="pf_saves" inputmode="numeric"></div></div>' +
-      '<label class="lbl">ملاحظات</label><textarea id="pf_notes" placeholder="إيه اللي اشتغل وإيه اللي لأ"></textarea>' +
-      '<div class="row" style="margin-top:12px"><button class="btn pri" data-act="addperf">احفظ القراءة</button></div></div>';
-    html += '<h2 class="sec">القراءات <span class="mini">· ' + rows.length + '</span></h2><div class="card list">';
-    if (!rows.length) html += '<div class="empty">مفيش قراءات</div>';
+    var html = '<h2 class="sec">الأداء — أرقام القناة</h2>' +
+      '<div class="mini" style="margin:0 4px 12px">الأرقام هنا جاية من تيك توك مباشرة، مش مدخلة بإيد. تحديث بيقرا الحساب من جديد.</div>' +
+      '<div id="chanHost"></div>';
+    var rows = S.perf.slice().sort(function (a, b) {
+      return String(b.measured_at || "").localeCompare(String(a.measured_at || ""));
+    });
+    html += '<h2 class="sec">قراءات قديمة <span class="mini">· ' + rows.length + ' قراءة محفوظة من قبل ما الأرقام تبقى من القناة</span></h2>' +
+      '<div class="card list">';
+    if (!rows.length) html += '<div class="empty">مفيش قراءات قديمة</div>';
     rows.forEach(function (r) {
+      var p = S.projects.filter(function (x) { return x.id === r.project_id; })[0];
       var eng = n(r.views) ? (((n(r.likes) + n(r.comments) + n(r.saves)) / n(r.views)) * 100).toFixed(1) + '%' : '—';
       html += '<div class="it"><div class="body"><div class="nm">' + esc(r.measured_at) + '</div>' +
+        '<div class="chips">' + (p ? '<span class="chip">' + esc(p.title.slice(0, 26)) + '</span>' : '<span class="chip">عام</span>') + '</div>' +
         '<div class="meta">مشاهدات ' + esc(r.views || 0) + ' · لايكات ' + esc(r.likes || 0) +
         ' · تعليقات ' + esc(r.comments || 0) + ' · تفاعل ' + esc(eng) + '</div>' +
         (r.notes ? '<div class="meta">' + esc(String(r.notes).slice(0, 120)) + '</div>' : '') + '</div></div>';
     });
     html += '</div>';
     el('tab-perf').innerHTML = html;
+    if (window.ChannelNumbers && window.ChannelNumbers.mount) window.ChannelNumbers.mount('chanHost');
   }
 
   /* ---------------- 10. archive ---------------- */
