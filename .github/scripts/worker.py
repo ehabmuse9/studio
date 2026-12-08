@@ -9,6 +9,7 @@ a job_events trail.
 
 Runs inside GitHub Actions with SUPABASE_ACCESS_TOKEN in the environment only.
 """
+import difflib
 import json
 import os
 import re
@@ -441,43 +442,169 @@ def h_assemble(h, job):
             "resolution": (info.stdout or "").strip(), "original_kept": take["storage_path"]}
 
 
+def _norm_ar(tok):
+    """Spelling-insensitive form of an Arabic word, for aligning text to text."""
+    t = (tok or "").strip()
+    t = re.sub(r"[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed]", "", t)
+    t = t.replace("\u0640", "")
+    for a, b in (("\u0623", "\u0627"), ("\u0625", "\u0627"), ("\u0622", "\u0627"),
+                 ("\u0671", "\u0627"), ("\u0649", "\u064a"), ("\u0629", "\u0647"),
+                 ("\u0624", "\u0648"), ("\u0626", "\u064a")):
+        t = t.replace(a, b)
+    t = re.sub(r"[^\u0621-\u064a0-9A-Za-z]", "", t)
+    return t.lower()
+
+
+def _script_text(h, take):
+    """The words he meant to say: the newest script version of the take's project."""
+    pid = take.get("project_id")
+    if not pid:
+        return ""
+    try:
+        found = rows(h, "/rest/v1/script_versions?select=hook,body,cta,version&project_id=eq.%s&order=version.desc&limit=1" % pid)
+    except Exception:
+        return ""
+    if not found:
+        return ""
+    sc = found[0]
+    parts = [(sc.get("hook") or ""), (sc.get("body") or ""), (sc.get("cta") or "")]
+    return " ".join(x.strip() for x in parts if x and x.strip()).strip()
+
+
+def _align_words(asr_words, script_text):
+    """Keep the audio's timing, take the script's spelling.
+
+    The recogniser is the ear: it says where every word starts and ends. The
+    script is the truth: it says which words he actually meant. Where the two
+    agree the script word keeps the heard timing; where they disagree the
+    script word is laid across the time the heard words took.
+    """
+    toks = [t for t in re.split(r"\s+", script_text or "") if t.strip()]
+    if not toks or not asr_words:
+        return list(asr_words), {"script_tokens": len(toks), "asr_words": len(asr_words),
+                                 "matched": 0, "coverage": 0.0, "fixed": 0}
+    a = [_norm_ar(w.get("w")) for w in asr_words]
+    b = [_norm_ar(t) for t in toks]
+    sm = difflib.SequenceMatcher(a=a, b=b, autojunk=False)
+    out = []
+    matched = 0
+    fixed = 0
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal":
+            for k in range(i2 - i1):
+                w = asr_words[i1 + k]
+                out.append({"w": toks[j1 + k], "start": w.get("start"), "end": w.get("end"),
+                            "p": w.get("p", 0.0), "src": "asr"})
+                matched += 1
+        elif tag == "replace":
+            n = j2 - j1
+            if i2 > i1 and n:
+                t0 = asr_words[i1].get("start")
+                t1 = asr_words[i2 - 1].get("end")
+                step = (t1 - t0) / n if (t0 is not None and t1 is not None and t1 > t0) else None
+                for k in range(n):
+                    out.append({"w": toks[j1 + k],
+                                "start": round(t0 + step * k, 3) if step else None,
+                                "end": round(t0 + step * (k + 1), 3) if step else None,
+                                "p": 0.0, "src": "script"})
+            else:
+                for k in range(n):
+                    out.append({"w": toks[j1 + k], "start": None, "end": None, "p": 0.0, "src": "script"})
+            fixed += n
+        elif tag == "insert":
+            for k in range(j2 - j1):
+                out.append({"w": toks[j1 + k], "start": None, "end": None, "p": 0.0, "src": "script"})
+            fixed += j2 - j1
+        # tag == "delete": heard words the script does not have are dropped
+    n = len(out)
+    i = 0
+    while i < n:
+        if out[i]["start"] is None:
+            j = i
+            while j < n and out[j]["start"] is None:
+                j += 1
+            prev = out[i - 1]["end"] if i > 0 and out[i - 1]["end"] is not None else 0.0
+            nxt = out[j]["start"] if j < n else prev + 0.25 * (j - i)
+            if nxt is None or nxt < prev:
+                nxt = prev + 0.25 * (j - i)
+            step = max(0.01, (nxt - prev) / float(max(1, j - i)))
+            for k in range(i, j):
+                out[k]["start"] = round(prev + step * (k - i), 3)
+                out[k]["end"] = round(prev + step * (k - i + 1), 3)
+            i = j
+        else:
+            i += 1
+    stats = {"script_tokens": len(toks), "asr_words": len(asr_words), "matched": matched,
+             "fixed": fixed, "coverage": round(matched / float(len(toks)), 3)}
+    return out, stats
+
+
 def h_transcribe(h, job):
-    """Word-level transcript with faster-whisper on CPU (int8). Free, no API key."""
+    """Word-level transcript: large-v3 for the ear, his own script for the spelling.
+
+    Free and keyless. The recogniser's own words are kept in transcript_raw and
+    words_raw, so a script-aligned transcript can always be checked against what
+    the audio actually said.
+    """
     payload = job.get("payload") or {}
     take_id = payload.get("take_id")
     if not take_id:
         raise ValueError("transcribe needs payload.take_id")
-    model_name = payload.get("model") or os.environ.get("WHISPER_MODEL") or "small"
+    model_name = payload.get("model") or os.environ.get("WHISPER_MODEL") or "large-v3"
     found = rows(h, "/rest/v1/voice_takes?select=*&id=eq.%s" % take_id)
     if not found:
         raise ValueError("take %s not found" % take_id)
     take = found[0]
-    work = tempfile.mkdtemp(prefix="asr-")
-    ext = os.path.splitext(take["storage_path"])[1] or ".bin"
-    src = os.path.join(work, "in" + ext)
-    with open(src, "wb") as f:
-        f.write(raw_get(h, "/storage/v1/object/voice/" + take["storage_path"]))
-    from faster_whisper import WhisperModel
-    cache = os.environ.get("WHISPER_CACHE") or os.path.expanduser("~/.cache/whisper")
-    model = WhisperModel(model_name, device="cpu", compute_type="int8", download_root=cache)
-    segs, info = model.transcribe(src, language="ar", word_timestamps=True,
-                                  vad_filter=False, beam_size=1, condition_on_previous_text=False)
-    words = []
-    texts = []
-    for sg in segs:
-        texts.append((sg.text or "").strip())
-        for w in (getattr(sg, "words", None) or []):
-            words.append({"w": (w.word or "").strip(), "start": round(float(w.start), 3),
-                          "end": round(float(w.end), 3), "p": round(float(getattr(w, "probability", 0.0) or 0.0), 3)})
-    transcript = " ".join(t for t in texts if t).strip()
-    patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id,
-          {"transcript": transcript,
-           "transcript_engine": "faster-whisper %s int8 cpu" % model_name,
-           "transcript_words": True, "words": words, "status": "transcribed", "updated_at": now()})
-    return {"take_id": take_id, "model": model_name, "words": len(words), "chars": len(transcript),
+    try:
+        work = tempfile.mkdtemp(prefix="asr-")
+        ext = os.path.splitext(take["storage_path"])[1] or ".bin"
+        src = os.path.join(work, "in" + ext)
+        with open(src, "wb") as f:
+            f.write(raw_get(h, "/storage/v1/object/voice/" + take["storage_path"]))
+        from faster_whisper import WhisperModel
+        cache = os.environ.get("WHISPER_CACHE") or os.path.expanduser("~/.cache/whisper")
+        model = WhisperModel(model_name, device="cpu", compute_type="int8", download_root=cache)
+        segs, info = model.transcribe(src, language="ar", word_timestamps=True, vad_filter=False,
+                                      beam_size=5, condition_on_previous_text=False)
+        raw_words = []
+        texts = []
+        for sg in segs:
+            texts.append((sg.text or "").strip())
+            for w in (getattr(sg, "words", None) or []):
+                raw_words.append({"w": (w.word or "").strip(), "start": round(float(w.start), 3),
+                                  "end": round(float(w.end), 3),
+                                  "p": round(float(getattr(w, "probability", 0.0) or 0.0), 3)})
+        raw_text = " ".join(t for t in texts if t).strip()
+        script = _script_text(h, take)
+        words, stats = _align_words(raw_words, script)
+        source = "script" if stats.get("matched") else "asr"
+        transcript = (" ".join(w["w"] for w in words).strip() if source == "script" else raw_text)
+        patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id,
+              {"transcript": transcript,
+               "transcript_raw": raw_text,
+               "transcript_source": source,
+               "align_stats": stats,
+               "words": words,
+               "words_raw": raw_words,
+               "transcript_engine": "faster-whisper %s int8 cpu" % model_name,
+               "transcript_words": True,
+               "status": "transcribed",
+               "error": None,
+               "updated_at": now()})
+    except Exception as exc:
+        msg = ("%s: %s" % (type(exc).__name__, exc))[:400]
+        try:
+            patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id,
+                  {"status": "failed", "error": msg, "updated_at": now()})
+        except Exception:
+            pass
+        raise
+    return {"take_id": take_id, "model": model_name, "source": source,
+            "words": len(words), "heard_words": len(raw_words),
+            "script_tokens": stats.get("script_tokens", 0), "matched": stats.get("matched", 0),
+            "fixed": stats.get("fixed", 0), "coverage": stats.get("coverage", 0.0),
             "audio_s": round(float(getattr(info, "duration", 0.0) or 0.0), 2),
-            "first_words": words[:6], "transcript_head": transcript[:160]}
-
+            "transcript_head": transcript[:160]}
 
 
 HANDLERS = {"file_check": h_file_check, "status_update": h_status_update,
