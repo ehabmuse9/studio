@@ -11,6 +11,8 @@
     projects: [], assets: [], cats: [], identity: [], ideas: [], scripts: [],
     scenes: [], outputs: [], memory: [], perf: [], events: [], commands: [],
     workers: [], results: [],
+    profiles: [], userRoles: [], grants: [], invites: [], perms: [], roles: [],
+    pubs: [], approvals: [], audit: [], inviteLink: null,
     sel: null, loadedAt: null, errors: [], counts: {}, tab: 'dash'
   };
 
@@ -118,12 +120,23 @@
       one('project_events', function (q) { return q.order('at', { ascending: false }).limit(150); }),
       one('commands', function (q) { return q.order('created_at', { ascending: false }).limit(150); }),
       one('workers', function (q) { return q.order('last_seen_at', { ascending: false }).limit(5); }),
-      one('command_results', function (q) { return q.order('created_at', { ascending: false }).limit(200); })
+      one('command_results', function (q) { return q.order('created_at', { ascending: false }).limit(200); }),
+      one('profiles', function (q) { return q.order('created_at'); }),
+      one('user_roles', function (q) { return q; }),
+      one('permission_grants', function (q) { return q.order('created_at', { ascending: false }).limit(300); }),
+      one('team_invites', function (q) { return q.order('created_at', { ascending: false }).limit(100); }),
+      one('permissions', function (q) { return q.order('key'); }),
+      one('roles', function (q) { return q.order('key'); }),
+      one('publishing_requests', function (q) { return q.order('created_at', { ascending: false }).limit(100); }),
+      one('publishing_approvals', function (q) { return q.order('created_at', { ascending: false }).limit(100); })
     ]);
     S.projects = lists[0]; S.assets = lists[1]; S.cats = lists[2]; S.identity = lists[3];
     S.ideas = lists[4]; S.scripts = lists[5]; S.scenes = lists[6]; S.outputs = lists[7];
     S.memory = lists[8]; S.perf = lists[9]; S.events = lists[10]; S.commands = lists[11];
     S.workers = lists[12]; S.results = lists[13];
+    S.profiles = lists[14]; S.userRoles = lists[15]; S.grants = lists[16];
+    S.invites = lists[17]; S.perms = lists[18]; S.roles = lists[19];
+    S.pubs = lists[20]; S.approvals = lists[21];
     S.loadedAt = new Date();
     var bad = S.errors.length;
     setDot(bad === 0);
@@ -590,8 +603,139 @@
     el('tab-arch').innerHTML = html;
   }
 
+
+  function randHex(bytes) {
+    var a = new Uint8Array(bytes); crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  async function sha256Hex(str) {
+    var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+    return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+  function uid() { return (S.session && S.session.user && S.session.user.id) || (S.profile && S.profile.user_id) || null; }
+  async function rpc(fn, args) {
+    var res = await db.rpc(fn, args || {});
+    if (res.error) { fail('rpc ' + fn, res.error); return null; }
+    return res.data;
+  }
+
+  /* ---------------- 11. team: members, invites, grants ---------------- */
+  function roleOf(uid) {
+    var r = S.userRoles.filter(function (x) { return x.user_id === uid; })[0];
+    return r ? r.role_key : '';
+  }
+  function memberName(uid) {
+    var p = S.profiles.filter(function (x) { return x.user_id === uid; })[0];
+    return p ? (p.display_name || uid) : uid;
+  }
+  function roleOptions(sel) {
+    return S.roles.filter(function (r) { return r.key !== 'owner'; }).map(function (r) {
+      return '<option value="' + esc(r.key) + '"' + (r.key === sel ? ' selected' : '') + '>' + esc(r.label) + '</option>';
+    }).join('');
+  }
+  function permOptions(sel) {
+    return S.perms.map(function (p) {
+      return '<option value="' + esc(p.key) + '"' + (p.key === sel ? ' selected' : '') + '>' + esc(p.label) + (p.sensitive ? ' (حساسة)' : '') + '</option>';
+    }).join('');
+  }
+  function memberOptions(sel) {
+    return S.profiles.filter(function (p) { return p.role !== 'owner'; }).map(function (p) {
+      return '<option value="' + esc(p.user_id) + '"' + (p.user_id === sel ? ' selected' : '') + '>' + esc(p.display_name || p.user_id) + '</option>';
+    }).join('');
+  }
+  function rTeam() {
+    var html = '<h2 class="sec">الأعضاء <span class="mini">· ' + S.profiles.length + '</span></h2><div class="card list">';
+    if (!S.profiles.length) html += '<div class="empty">مفيش أعضاء غيرك</div>';
+    S.profiles.forEach(function (p) {
+      var rk = roleOf(p.user_id) || p.role;
+      html += '<div class="it"><div class="body"><div class="nm">' + esc(p.display_name || p.user_id) + '</div>' +
+        '<div class="chips"><span class="chip">' + esc(rk) + '</span></div></div>' +
+        (rk === 'owner' ? '<div class="meta">المالك</div>' :
+          '<div class="row"><select data-act="setrole" data-id="' + esc(p.user_id) + '">' + roleOptions(rk) + '</select></div>') +
+        '</div>';
+    });
+    html += '</div>';
+
+    html += '<h2 class="sec">دعوة عضو</h2><div class="card">' +
+      '<div class="grid2"><div><label class="lbl">إيميل العضو</label><input id="inv_email" placeholder="name@example.com"></div>' +
+      '<div><label class="lbl">الدور</label><select id="inv_role">' + roleOptions('member') + '</select></div></div>' +
+      '<div class="grid2"><div><label class="lbl">صلاحية اللينك (أيام)</label><input id="inv_days" type="number" value="7" min="1" max="60"></div>' +
+      '<div><label class="lbl">ملاحظة</label><input id="inv_note" placeholder="اختياري"></div></div>' +
+      '<div class="row" style="margin-top:12px"><button class="btn pri" data-act="invite">اعمل لينك دعوة</button></div>' +
+      (S.inviteLink ? '<div class="note">لينك الدعوة (بيظهر مرة واحدة، انسخه وابعته):<br><code>' + esc(S.inviteLink) + '</code></div>' : '') +
+      '<div class="note">اللينك بيشتغل مرة واحدة، وبينتهي في التاريخ اللي فوق. تقدر تلغيه من الجدول تحت.</div></div>';
+
+    html += '<h2 class="sec">الدعوات <span class="mini">· ' + S.invites.length + '</span></h2><div class="card list">';
+    if (!S.invites.length) html += '<div class="empty">مفيش دعوات</div>';
+    S.invites.slice(0, 30).forEach(function (v) {
+      var state = v.accepted_at ? ('اتقبلت · ' + when(v.accepted_at)) : ('مفتوحة · تنتهي ' + when(v.expires_at));
+      html += '<div class="it"><div class="body"><div class="nm">' + esc(v.email) + '</div>' +
+        '<div class="chips"><span class="chip">' + esc(v.role_key) + '</span><span class="chip">' + esc(state) + '</span></div></div>' +
+        '<div class="row"><button class="btn" data-act="revinvite" data-id="' + esc(v.id) + '">إلغاء</button></div></div>';
+    });
+    html += '</div>';
+
+    html += '<h2 class="sec">الصلاحيات <span class="mini">· ' + S.grants.filter(function (g) { return !g.revoked_at; }).length + ' سارية</span></h2><div class="card">' +
+      '<div class="grid2"><div><label class="lbl">العضو</label><select id="gr_user">' + memberOptions() + '</select></div>' +
+      '<div><label class="lbl">الصلاحية</label><select id="gr_perm">' + permOptions() + '</select></div></div>' +
+      '<div class="grid2"><div><label class="lbl">المشروع</label><select id="gr_proj"><option value="">كل المشاريع</option>' + projOptions() + '</select></div>' +
+      '<div><label class="lbl">تنتهي بعد (أيام، فاضي = بدون نهاية)</label><input id="gr_days" type="number" min="1" max="365" placeholder=""></div></div>' +
+      '<div class="row" style="margin-top:12px"><button class="btn pri" data-act="grantperm">امنح الصلاحية</button></div>' +
+      '<div class="note">الصلاحية الحساسة للمالك بس. الصلاحية على مشروع واحد بتخلي العضو يشوف المشروع ده بس.</div></div>';
+
+    html += '<div class="card list">';
+    var live = S.grants.filter(function (g) { return !g.revoked_at; });
+    if (!live.length) html += '<div class="empty">مفيش صلاحيات سارية</div>';
+    live.slice(0, 50).forEach(function (g) {
+      var pr = S.projects.filter(function (x) { return x.id === g.project_id; })[0];
+      var exp = g.expires_at ? ('تنتهي ' + when(g.expires_at)) : 'بدون نهاية';
+      html += '<div class="it"><div class="body"><div class="nm">' + esc(memberName(g.user_id)) + ' · ' + esc(g.permission_key) + '</div>' +
+        '<div class="chips"><span class="chip">' + esc(pr ? pr.title.slice(0, 40) : 'كل المشاريع') + '</span><span class="chip">' + esc(exp) + '</span></div></div>' +
+        '<div class="row"><button class="btn" data-act="revokeperm" data-id="' + esc(g.id) + '">اسحب</button></div></div>';
+    });
+    html += '</div>';
+    el('tab-team').innerHTML = html;
+  }
+
+  /* ---------------- 12. review: publishing requests + audit ---------------- */
+  function rReview() {
+    var html = '<h2 class="sec">طلبات النشر <span class="mini">· ' + S.pubs.length + '</span></h2><div class="card list">';
+    if (!S.pubs.length) html += '<div class="empty">مفيش طلبات نشر</div>';
+    S.pubs.slice(0, 40).forEach(function (v) {
+      var pr = S.projects.filter(function (x) { return x.id === v.project_id; })[0];
+      var acts = '';
+      if (v.status === 'draft' || v.status === 'rejected') {
+        acts += '<button class="btn" data-act="submitpub" data-id="' + esc(v.id) + '">ابعت للمراجعة</button>';
+      }
+      if (v.status === 'in_review') {
+        acts += '<button class="btn pri" data-act="decidepub" data-id="' + esc(v.id) + '" data-dec="approved">موافقة</button>' +
+                '<button class="btn" data-act="decidepub" data-id="' + esc(v.id) + '" data-dec="rejected">رفض</button>';
+      }
+      html += '<div class="it"><div class="body"><div class="nm">' + esc(pr ? pr.title.slice(0, 50) : 'مشروع محذوف') + '</div>' +
+        '<div class="meta">' + esc(String(v.caption || '').slice(0, 90)) + '</div>' +
+        '<div class="chips"><span class="chip">' + esc(v.status) + '</span><span class="chip">' + esc(v.publish_mode) + '</span>' +
+        '<span class="chip">' + esc(when(v.created_at)) + '</span></div>' +
+        (v.review_note ? '<div class="meta">ملاحظة: ' + esc(v.review_note) + '</div>' : '') +
+        '</div><div class="row">' + acts + '</div></div>';
+    });
+    html += '</div>';
+
+    html += '<h2 class="sec">سجل التغييرات <span class="mini">· ' + S.audit.length + '</span></h2>' +
+      '<div class="card"><div class="row"><button class="btn" data-act="loadaudit">حدّث السجل</button></div>' +
+      '<div class="note">السجل للقراءة بس — مفيش حذف ولا تعديل عليه.</div></div><div class="card list">';
+    if (!S.audit.length) html += '<div class="empty">اضغط «حدّث السجل»</div>';
+    S.audit.slice(0, 80).forEach(function (a) {
+      html += '<div class="it"><div class="body"><div class="nm">' + esc(a.action) + ' · ' + esc(a.result) + '</div>' +
+        '<div class="chips"><span class="chip">' + esc(a.target_table || '') + '</span><span class="chip">' + esc(when(a.at)) + '</span></div>' +
+        '</div></div>';
+    });
+    html += '</div>';
+    el('tab-review').innerHTML = html;
+  }
+
   var RENDER = { dash: rDash, pipe: rPipe, ideas: rIdeas, scripts: rScripts, board: rBoard,
-    prod: rProd, lib: rLib, memory: rMemory, perf: rPerf, arch: rArch };
+    prod: rProd, lib: rLib, memory: rMemory, perf: rPerf, arch: rArch,
+    team: rTeam, review: rReview };
 
   function syncSelBars() {
     Array.prototype.forEach.call(document.querySelectorAll('select[data-act="selproj"]'), function (s) {
@@ -735,6 +879,71 @@
         notes: (el('pf_notes').value || '').trim() || null
       });
       if (prow2) { await loadAll(); toast('القراءة اتحفظت على «' + tf.title + '»'); }
+      return;
+    }
+    if (a === 'invite') {
+      var em = (el('inv_email').value || '').trim().toLowerCase();
+      if (em.indexOf('@') < 1) { toast('اكتب إيميل صح'); return; }
+      var days = parseInt(el('inv_days').value || '7', 10);
+      if (!(days > 0)) days = 7;
+      var raw = randHex(24);
+      var hash = await sha256Hex(raw);
+      var exp = new Date(Date.now() + days * 86400000).toISOString();
+      var irow = await insert('team_invites', {
+        email: em, role_key: el('inv_role').value, token_hash: hash,
+        invited_by: uid(), expires_at: exp
+      });
+      if (!irow) return;
+      S.inviteLink = location.origin + location.pathname + '?invite=' + raw;
+      await loadAll();
+      toast('اتعمل لينك دعوة لـ ' + em);
+      return;
+    }
+    if (a === 'revinvite') {
+      if (!confirm('تلغي الدعوة دي؟ اللينك هيبطل شغال.')) return;
+      if (await remove('team_invites', id)) { await loadAll(); toast('الدعوة اتلغت'); }
+      return;
+    }
+    if (a === 'grantperm') {
+      var gu = el('gr_user').value || '';
+      if (!gu) { toast('اختار عضو الأول'); return; }
+      var gd = parseInt(el('gr_days').value || '0', 10);
+      var gexp = gd > 0 ? new Date(Date.now() + gd * 86400000).toISOString() : null;
+      var out = await rpc('grant_permission', {
+        p_user: gu, p_permission: el('gr_perm').value,
+        p_project: el('gr_proj').value || null, p_expires: gexp,
+        p_reason: 'من شاشة الفريق'
+      });
+      if (out) { await loadAll(); toast('الصلاحية اتمنحت · ' + memberName(gu)); }
+      return;
+    }
+    if (a === 'revokeperm') {
+      if (!confirm('تسحب الصلاحية دي؟')) return;
+      var rv = await rpc('revoke_permission', { p_grant: id });
+      if (rv !== null) { await loadAll(); toast('الصلاحية اتسحبت'); }
+      return;
+    }
+    if (a === 'setrole') {
+      var su = t.getAttribute('data-id');
+      var okr = await rpc('set_member_role', { p_user: su, p_role: t.value });
+      if (okr !== null) { await loadAll(); toast('الدور اتغير لـ ' + memberName(su)); }
+      return;
+    }
+    if (a === 'submitpub') {
+      var sp = await rpc('submit_publishing_request', { p_request: id });
+      if (sp) { await loadAll(); toast('الطلب اتبعت للمراجعة'); }
+      return;
+    }
+    if (a === 'decidepub') {
+      var dec = t.getAttribute('data-dec');
+      var note = window.prompt(dec === 'approved' ? 'ملاحظة الموافقة (اختياري)' : 'سبب الرفض (اختياري)', '') || null;
+      var dp = await rpc('approve_publishing_request', { p_request: id, p_decision: dec, p_note: note });
+      if (dp) { await loadAll(); toast(dec === 'approved' ? 'تمت الموافقة' : 'تم الرفض'); }
+      return;
+    }
+    if (a === 'loadaudit') {
+      var rows = await rpc('audit_list', { p_limit: 200 });
+      if (rows) { S.audit = Array.isArray(rows) ? rows : []; rReview(); toast('السجل اتحدّث · ' + S.audit.length + ' سطر'); }
       return;
     }
     if (a === 'delproj') {
