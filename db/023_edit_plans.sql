@@ -32,7 +32,7 @@ grant select, insert, update on public.edit_plans to service_role;
 
 alter table public.commands drop constraint if exists commands_kind_check;
 alter table public.commands add constraint commands_kind_check
-  check (kind in ('idea','critique','polish','stills','flow','voice','publish','audio_clean','edit_plan'));
+  check (kind in ('idea','critique','polish','stills','flow','voice','publish','audio_clean','edit_plan','assemble','transcribe'));
 
 -- the in-database promoter accepts the kind but must not run it: it needs ffmpeg on the runner
 do $do$
