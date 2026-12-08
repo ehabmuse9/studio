@@ -680,7 +680,7 @@
   }
 
   function rStyle() {
-    var html = '<h2 class="sec">الستايل البصري</h2>';
+    var html = selBar() + '<h2 class="sec">الستايل البصري</h2>';
     if (!stylesState.tried) {
       html += '<div class="card"><div class="empty">بيحمّل الستايلات…</div></div>';
       el('tab-style').innerHTML = html;
