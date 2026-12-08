@@ -1,4 +1,4 @@
-/* ابدأ من هنا + صفحة المشروع — إضافات على app.js، مفيش لمس للموجود */
+/* ابدأ من هنا + المشروع + الموافقات — إضافات على app.js، مفيش لمس للموجود */
 (function () {
   'use strict';
 
@@ -6,23 +6,14 @@
   var KEY = 'sb_publishable_PdQfhO9DjlIRVieWg7I0-Q_i_L9A2a0';
 
   /* حالة كل خطوة في دورة العمل. بتتغير هنا بس، والصفحة بتقراها. */
-  var STEP_STATE = {
-    voice: 'building',
-    plan: 'later',
-    visuals: 'manual',
-    assembly: 'later',
-    delivery: 'later'
-  };
+  var STEP_STATE = { voice: 'building', plan: 'later', visuals: 'manual', assembly: 'later', delivery: 'later' };
 
   var STATE_LABEL = {
-    working: 'شغال',
-    partial: 'جزئي',
-    manual: 'يدوي',
-    building: 'قيد التنفيذ',
-    later: 'لسه مش موجود'
+    working: 'شغال', partial: 'جزئي', manual: 'يدوي', building: 'قيد التنفيذ', later: 'لسه مش موجود'
   };
 
-  var C = { projects: [], ideas: [], scripts: [], scenes: [], outputs: [], pubs: [], jobs: [], cmds: [], errors: [], loaded: false };
+  var C = { projects: [], ideas: [], scripts: [], scenes: [], outputs: [], pubs: [], jobs: [], cmds: [],
+            profiles: [], approvals: [], errors: [], loaded: false };
 
   function el(id) { return document.getElementById(id); }
   function esc(v) {
@@ -40,22 +31,32 @@
       return o && o.access_token ? o.access_token : null;
     } catch (e) { return null; }
   }
-
   function headers() {
     return { apikey: KEY, Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' };
   }
-
   async function q(path) {
     var r = await fetch(SB + '/rest/v1/' + path, { headers: headers() });
     if (!r.ok) throw new Error('read ' + path + ' ' + r.status);
     return await r.json();
   }
-
   async function rpc(fn, args) {
     var r = await fetch(SB + '/rest/v1/rpc/' + fn, { method: 'POST', headers: headers(), body: JSON.stringify(args || {}) });
     var txt = await r.text();
-    if (!r.ok) throw new Error('rpc ' + fn + ' ' + r.status + ' ' + txt.slice(0, 160));
+    if (!r.ok) throw new Error(txt.slice(0, 200) || ('rpc ' + fn + ' ' + r.status));
     return txt ? JSON.parse(txt) : null;
+  }
+  async function tryq(path) {
+    try { return await q(path); } catch (e) { C.errors.push(path.split('?')[0] + ': ' + e.message); return []; }
+  }
+
+  function toast(msg, bad) {
+    var t = el('toast');
+    if (!t) { return; }
+    t.textContent = msg;
+    t.classList.add('show');
+    if (bad) t.classList.add('warn'); else t.classList.remove('warn');
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.classList.remove('show'); }, 3200);
   }
 
   function when(ts) {
@@ -67,20 +68,18 @@
     if (diff < 604800) return 'من ' + Math.floor(diff / 86400) + ' يوم';
     return d.toLocaleDateString('ar-EG');
   }
-
   function stageName(k) {
     return ({ backlog: 'أفكار مستقبلية', prep: 'تحضير واسكريبت', prod: 'مونتاج وإنتاج', pub: 'تم النشر' })[k] || (k || '—');
   }
   function kindName(k) {
-    return ({ idea: 'فكرة', critique: 'نقد سكربت', polish: 'تحسين سكربت', stills: 'صور/لقطات', flow: 'Flow', voice: 'صوت', publish: 'نشر', muse: 'Muse', image: 'صورة', video: 'فيديو', keyframe: 'كيفريم' })[k] || (k || '—');
+    return ({ idea: 'فكرة', critique: 'نقد سكربت', polish: 'تحسين سكربت', stills: 'صور/لقطات', flow: 'Flow', voice: 'صوت',
+      publish: 'نشر', muse: 'Muse', image: 'صورة', video: 'فيديو', keyframe: 'كيفريم' })[k] || (k || '—');
   }
   function jobStateName(s) {
-    return ({ queued: 'في الطابور', active: 'شغال', done: 'تم', failed: 'فشل', cancelled: 'ملغي', needs_browser: 'محتاج متصفح', awaiting_approval: 'مستني موافقة' })[s] || (s || '—');
+    return ({ queued: 'في الطابور', active: 'شغال', done: 'تم', failed: 'فشل', cancelled: 'ملغي',
+      needs_browser: 'محتاج متصفح', awaiting_approval: 'مستني موافقة' })[s] || (s || '—');
   }
-
-  async function tryq(path) {
-    try { return await q(path); } catch (e) { C.errors.push(path + ': ' + e.message); return []; }
-  }
+  function modeName(m) { return ({ upload: 'رفع للمراجعة', direct: 'نشر مباشر' })[m] || (m || '—'); }
 
   async function load() {
     if (!token()) return false;
@@ -91,12 +90,14 @@
       tryq('script_versions?select=id,project_id'),
       tryq('scenes?select=id,project_id'),
       tryq('production_outputs?select=id,project_id,label,kind,status,drive_url'),
-      tryq('publishing_requests?select=id,project_id,status,created_at,review_note'),
+      tryq('publishing_requests?select=*&order=created_at.desc&limit=60'),
       tryq('jobs?select=*&order=created_at.desc&limit=60'),
-      tryq('commands?select=*&order=created_at.desc&limit=60')
+      tryq('commands?select=*&order=created_at.desc&limit=60'),
+      tryq('profiles?select=user_id,display_name,role'),
+      tryq('publishing_approvals?select=id,request_id,decision,note,created_at&order=created_at.desc&limit=30')
     ]);
-    C.projects = res[0] || []; C.ideas = res[1] || []; C.scripts = res[2] || []; C.scenes = res[3] || [];
-    C.outputs = res[4] || []; C.pubs = res[5] || []; C.jobs = res[6] || []; C.cmds = res[7] || [];
+    C.projects = res[0]; C.ideas = res[1]; C.scripts = res[2]; C.scenes = res[3]; C.outputs = res[4];
+    C.pubs = res[5]; C.jobs = res[6]; C.cmds = res[7]; C.profiles = res[8]; C.approvals = res[9];
     C.loaded = true;
     return true;
   }
@@ -108,9 +109,14 @@
     return C.projects.length ? C.projects[0].id : null;
   }
   function proj() { var id = selId(); return C.projects.filter(function (p) { return p.id === id; })[0] || null; }
+  function projName(id) { var p = C.projects.filter(function (x) { return x.id === id; })[0]; return p ? (p.title || 'بدون عنوان') : 'مشروع محذوف'; }
   function byProj(list, id) { return list.filter(function (x) { return x.project_id === id; }); }
+  function whoName(uid) {
+    if (!uid) return 'المالك';
+    var p = C.profiles.filter(function (x) { return x.user_id === uid; })[0];
+    return p ? (p.display_name || p.role || 'عضو') : 'عضو';
+  }
 
-  /* الخطوات المكتملة والناقصة لمشروع */
   function checklist(id) {
     var ideas = byProj(C.ideas, id), scripts = byProj(C.scripts, id), scenes = byProj(C.scenes, id);
     var outs = byProj(C.outputs, id), pubs = byProj(C.pubs, id);
@@ -119,14 +125,12 @@
       { key: 'script', label: 'نسخة سكربت', done: scripts.length > 0, tab: 'scripts', count: scripts.length },
       { key: 'board', label: 'مشاهد', done: scenes.length > 0, tab: 'board', count: scenes.length },
       { key: 'prod', label: 'مخرج واحد على الأقل', done: outs.some(function (o) { return o.status === 'generated' || o.status === 'approved'; }), tab: 'prod', count: outs.length },
-      { key: 'pub', label: 'طلب نشر', done: pubs.length > 0, tab: 'review', count: pubs.length }
+      { key: 'pub', label: 'طلب نشر', done: pubs.length > 0, tab: 'appr', count: pubs.length }
     ];
   }
-
   function nextAction(id) {
-    var list = checklist(id);
-    var missing = list.filter(function (s) { return !s.done; });
-    if (!missing.length) return { text: 'المشروع كامل لحد طلب النشر. راجع المخرجات أو ابعت طلب نشر جديد.', tab: 'review' };
+    var missing = checklist(id).filter(function (s) { return !s.done; });
+    if (!missing.length) return { text: 'المشروع كامل لحد طلب النشر. راجع المخرجات أو ابعت طلب نشر جديد.', tab: 'appr' };
     var m = missing[0];
     var text = ({
       idea: 'اكتب بذرة الفكرة واحفظها في محرك الأفكار.',
@@ -137,7 +141,6 @@
     })[m.key];
     return { text: text, tab: m.tab };
   }
-
   function blockedFor(id) {
     var out = [];
     C.jobs.forEach(function (j) {
@@ -150,7 +153,7 @@
       if (c.project_id !== id) return;
       if (c.status === 'needs_browser' || c.status === 'awaiting_approval' || c.status === 'failed') {
         if (out.some(function (o) { return o.what === kindName(c.kind) && o.state === jobStateName(c.status); })) return;
-        out.push({ what: kindName(c.kind), state: jobStateName(c.status), why: c.note || '', at: c.created_at });
+        out.push({ what: kindName(c.kind), state: jobStateName(c.status), why: (c.note || ''), at: c.created_at });
       }
     });
     return out.slice(0, 8);
@@ -158,7 +161,8 @@
 
   function openTab(name) {
     var b = document.querySelector('nav.tabs button[data-tab="' + name + '"]');
-    if (b) b.click();
+    if (b) { b.click(); return true; }
+    return false;
   }
 
   /* ------------------------------------------------ ابدأ من هنا */
@@ -171,31 +175,33 @@
       { n: 5, title: 'المكتبة والأصول', tab: 'lib', state: 'partial', body: 'أصول الستوديو بمصادرها وتراخيصها، وبتتسجل جنب المشهد اللي محتاجها.' },
       { n: 6, title: 'الإنتاج البصري', tab: 'prod', state: STEP_STATE.visuals, body: 'Muse للصور (صور بس على حسابه)، وFlow للحركة (حدود مجانية حوالي 5 مقاطع في اليوم، 8 ثواني، 720p).' },
       { n: 7, title: 'التجميع والتصدير', tab: 'prod', state: STEP_STATE.assembly, body: 'مونتاج على تايم لاين واحدة وتصدير MP4 عمودي 1080×1920.' },
-      { n: 8, title: 'المراجعة والموافقة', tab: 'review', state: 'working', body: 'طلب نشر، موافقة المالك بملاحظة، وكل قرار بيتسجل في سجل العمليات.' },
-      { n: 9, title: 'التسليم', tab: 'review', state: STEP_STATE.delivery, body: 'باكدج التسليم: الفيديو، الصوت النظيف والأصلي، الترجمة، الثمبنيل، خطة المونتاج، والأصول بتراخيصها.' }
+      { n: 8, title: 'المراجعة والموافقة', tab: 'appr', state: 'working', body: 'طلب نشر، موافقة المالك بملاحظة، وكل قرار بيتسجل في سجل العمليات.' },
+      { n: 9, title: 'التسليم', tab: 'appr', state: STEP_STATE.delivery, body: 'باكدج التسليم: الفيديو، الصوت النظيف والأصلي، الترجمة، الثمبنيل، خطة المونتاج، والأصول بتراخيصها.' }
     ];
 
     var html = '<h2 class="sec">ابدأ من هنا</h2>' +
       '<div class="card"><div class="nm">دورة العمل من الفكرة للفيديو النهائي</div>' +
       '<div class="mini" style="margin-top:6px">كل خطوة مكتوب جنبها حالتها الحقيقية. الخطوة مبتتحسبش شغالة غير لما تكون بتعمل حاجة فعلًا.</div>' +
-      '<div class="chips" style="margin-top:10px"><span class="chip">' + STATE_LABEL.working + '</span><span class="chip">' + STATE_LABEL.partial + '</span><span class="chip">' + STATE_LABEL.manual + '</span><span class="chip">' + STATE_LABEL.building + '</span><span class="chip">' + STATE_LABEL.later + '</span></div></div>';
+      '<div class="chips" style="margin-top:10px"><span class="chip">' + STATE_LABEL.working + '</span><span class="chip">' + STATE_LABEL.partial +
+      '</span><span class="chip">' + STATE_LABEL.manual + '</span><span class="chip">' + STATE_LABEL.building + '</span><span class="chip">' + STATE_LABEL.later + '</span></div></div>';
 
     html += '<div class="card list">';
     steps.forEach(function (s) {
       var label = STATE_LABEL[s.state] || s.state;
       var cls = s.state === 'working' ? ' st-done' : (s.state === 'partial' ? ' st-pending' : '');
+      var exists = !!document.querySelector('nav.tabs button[data-tab="' + s.tab + '"]');
+      var btn = exists
+        ? '<button class="btn sm" data-hub="tab" data-target="' + esc(s.tab) + '">افتح</button>'
+        : '<button class="btn sm ghost" disabled>التاب لسه مش موجود</button>';
       html += '<div class="it"><div class="body">' +
         '<div class="nm">' + s.n + '. ' + esc(s.title) + '</div>' +
         '<div class="meta">' + esc(s.body) + '</div>' +
-        '<div class="chips"><span class="chip' + cls + '">' + esc(label) + '</span>' +
-        '<button class="btn sm" data-hub="tab" data-target="' + esc(s.tab) + '">افتح</button></div>' +
+        '<div class="chips"><span class="chip' + cls + '">' + esc(label) + '</span>' + btn + '</div>' +
         '</div></div>';
     });
     html += '</div>';
 
-    if (C.errors.length) {
-      html += '<div class="card"><div class="note warn">مشكلة في قراءة بعض الجداول: ' + esc(C.errors.slice(0, 3).join(' | ')) + '</div></div>';
-    }
+    if (C.errors.length) html += '<div class="card"><div class="note warn">مشكلة في قراءة بعض الجداول: ' + esc(C.errors.slice(0, 3).join(' | ')) + '</div></div>';
 
     var p = proj();
     if (p) {
@@ -210,6 +216,7 @@
     html += '<h2 class="sec">كل تاب بيعمل إيه</h2><div class="card"><div class="note">' +
       'لوحة التحكم: أرقام الستوديو وآخر الحركة. ' +
       'خط الإنتاج: إنشاء مشروع ونقله بين المراحل. ' +
+      'المشروع: مرحلة المشروع والمهام والخطوة الجاية والمتوقف. ' +
       'محرك الأفكار: حفظ الأفكار وهوكات مبدئية. ' +
       'ورشة السكربت: نسخ السكربت والنقد والتحسين. ' +
       'ستوري بورد: مشاهد المشروع بالثواني. ' +
@@ -219,14 +226,15 @@
       'الأداء: متابعة أرقام الفيديوهات (فاضي لحد دلوقتي). ' +
       'الأرشيف: أرشيف الموقع القديم. ' +
       'الفريق: الأعضاء والصلاحيات. ' +
-      'المراجعة: طلبات النشر والموافقات. ' +
+      'الموافقات: طلبات النشر وموافقات أدوات AI. ' +
+      'المراجعة: نفس طلبات النشر من الشاشة القديمة. ' +
       'أرقام القناة: أرقام تيك توك الحقيقية.' +
       '</div></div>';
 
     el('tab-start').innerHTML = html;
   }
 
-  /* ------------------------------------------------ صفحة المشروع */
+  /* ------------------------------------------------ المشروع */
   function renderProj() {
     var opts = C.projects.map(function (p) {
       return '<option value="' + esc(p.id) + '"' + (p.id === selId() ? ' selected' : '') + '>' + esc(p.title || 'بدون عنوان') + '</option>';
@@ -235,15 +243,9 @@
       '<select id="hub_proj">' + opts + '</select></div>';
 
     var p = proj();
-    if (!p) {
-      el('tab-proj').innerHTML = html + '<div class="card"><div class="empty">مفيش مشاريع لسه</div></div>';
-      return;
-    }
+    if (!p) { el('tab-proj').innerHTML = html + '<div class="card"><div class="empty">مفيش مشاريع لسه</div></div>'; return; }
 
-    var list = checklist(p.id);
-    var na = nextAction(p.id);
-    var blocked = blockedFor(p.id);
-    var outs = byProj(C.outputs, p.id);
+    var list = checklist(p.id), na = nextAction(p.id), blocked = blockedFor(p.id), outs = byProj(C.outputs, p.id);
 
     html += '<div class="card"><div class="nm">' + esc(p.title) + '</div>' +
       '<div class="chips" style="margin-top:8px"><span class="chip st">' + esc(stageName(p.stage)) + '</span>' +
@@ -281,14 +283,104 @@
     el('tab-proj').innerHTML = html;
   }
 
-  function renderAll() { try { renderStart(); } catch (e) {} try { renderProj(); } catch (e) {} }
+  /* ------------------------------------------------ الموافقات */
+  function pendingPubs() { return C.pubs.filter(function (r) { return r.status === 'in_review'; }); }
+  function pendingTools() { return C.cmds.filter(function (c) { return c.status === 'awaiting_approval'; }); }
+
+  function updateBadge() {
+    var n = pendingPubs().length + pendingTools().length;
+    var b = el('apprBadge');
+    if (!b) return;
+    b.textContent = n > 0 ? String(n) : '';
+    b.style.display = n > 0 ? 'inline-block' : 'none';
+  }
+
+  function renderAppr() {
+    var pubs = pendingPubs(), tools = pendingTools();
+    var html = '<h2 class="sec">الموافقات المستنية <span class="mini">· ' + (pubs.length + tools.length) + '</span></h2>' +
+      '<div class="card"><div class="mini">حاجتين منفصلين تمامًا: موافقة نشر فيديو، وموافقة على استخدام أداة AI. كل واحدة ليها قرارها لوحدها.</div></div>';
+
+    html += '<h2 class="sec">1. طلبات النشر <span class="mini">· ' + pubs.length + '</span></h2>';
+    if (!pubs.length) {
+      html += '<div class="card"><div class="empty">مفيش طلبات نشر مستنية موافقة دلوقتي. أول ما حد يبعت طلب للمراجعة هيظهر هنا.</div></div>';
+    } else {
+      pubs.forEach(function (r) {
+        var out = C.outputs.filter(function (o) { return o.id === r.production_output_id; })[0];
+        var u = out ? safeUrl(out.drive_url) : '';
+        html += '<div class="card"><div class="nm">' + esc(projName(r.project_id)) + '</div>' +
+          '<div class="chips" style="margin-top:8px">' +
+          '<span class="chip st-pending">مستني موافقة</span>' +
+          '<span class="chip">' + esc(modeName(r.publish_mode)) + '</span>' +
+          '<span class="chip">' + esc(when(r.submitted_at || r.created_at)) + '</span>' +
+          '<span class="chip">صاحب الطلب: ' + esc(whoName(r.submitted_by)) + '</span>' +
+          '</div>' +
+          '<div class="meta" style="margin-top:8px">المخرج: ' + esc(out ? (out.label || out.kind) : 'مفيش مخرج مربوط') + '</div>' +
+          (u ? '<div class="row" style="margin-top:6px"><a class="btn sm" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">افتح الملف ↗</a></div>' : '') +
+          (r.caption ? '<div class="meta" style="margin-top:8px">الكابشن: ' + esc(String(r.caption).slice(0, 240)) + '</div>' : '') +
+          (r.privacy_level ? '<div class="meta">الخصوصية: ' + esc(r.privacy_level) + '</div>' : '') +
+          (r.hashtags && r.hashtags.length ? '<div class="chips" style="margin-top:6px">' + r.hashtags.slice(0, 8).map(function (h) { return '<span class="chip">#' + esc(h) + '</span>'; }).join('') + '</div>' : '') +
+          '<label class="lbl" style="margin-top:10px">ملاحظة (اختياري)</label>' +
+          '<input id="ap_note_' + esc(r.id) + '" placeholder="سبب القرار أو ملاحظة للتنفيذ">' +
+          '<div class="row" style="margin-top:10px">' +
+          '<button class="btn pri" data-hub="decide" data-id="' + esc(r.id) + '" data-dec="approved">موافقة</button>' +
+          '<button class="btn danger" data-hub="decide" data-id="' + esc(r.id) + '" data-dec="rejected">رفض</button>' +
+          '</div></div>';
+      });
+    }
+
+    html += '<h2 class="sec">2. موافقات أدوات AI <span class="mini">· ' + tools.length + '</span></h2>';
+    if (!tools.length) {
+      html += '<div class="card"><div class="empty">مفيش أوامر أدوات مستنية موافقة. الأوامر المجانية بتتنفذ من غير سؤال.</div></div>';
+    } else {
+      html += '<div class="card list">';
+      tools.forEach(function (c) {
+        html += '<div class="it"><div class="body"><div class="nm">' + esc(kindName(c.kind)) + ' · ' + esc(projName(c.project_id)) + '</div>' +
+          '<div class="meta">' + esc(c.label || '') + '</div>' +
+          (c.note ? '<div class="meta">' + esc(String(c.note).slice(0, 200)) + '</div>' : '') +
+          '<div class="chips"><span class="chip st-pending">مستني موافقة</span><span class="chip">' + esc(when(c.created_at)) + '</span></div>' +
+          '</div></div>';
+      });
+      html += '</div><div class="card"><div class="note">الأوامر دي بتتحسم في سياسة الأدوات المجانية: المجاني بيتنفذ لوحده، وأي حاجة بتصرف كريدت أو تحتاج متصفح بتستنى. القرار هنا لسه مش موصول بزرار، ومش هحط زرار شكله بيشتغل وهو مش شغال.</div></div>';
+    }
+
+    html += '<h2 class="sec">آخر القرارات</h2><div class="card list">';
+    if (!C.approvals.length) html += '<div class="empty">مفيش قرارات مسجلة لسه</div>';
+    C.approvals.slice(0, 10).forEach(function (a) {
+      html += '<div class="it"><div class="body"><div class="nm">' + esc(a.decision === 'approved' ? 'موافقة' : 'رفض') + ' · ' + esc(when(a.created_at)) + '</div>' +
+        (a.note ? '<div class="meta">' + esc(String(a.note).slice(0, 160)) + '</div>' : '') + '</div></div>';
+    });
+    html += '</div>';
+
+    el('tab-appr').innerHTML = html;
+    updateBadge();
+  }
+
+  function renderAll() {
+    try { renderStart(); } catch (e) {}
+    try { renderProj(); } catch (e) {}
+    try { renderAppr(); } catch (e) {}
+  }
 
   /* ------------------------------------------------ wiring */
   document.addEventListener('click', function (e) {
     var t = e.target.closest ? e.target.closest('[data-hub]') : null;
     if (!t) return;
     var what = t.getAttribute('data-hub');
-    if (what === 'tab') { openTab(t.getAttribute('data-target')); }
+    if (what === 'tab') { openTab(t.getAttribute('data-target')); return; }
+    if (what === 'decide') {
+      var id = t.getAttribute('data-id');
+      var dec = t.getAttribute('data-dec');
+      var nEl = el('ap_note_' + id);
+      var note = nEl && nEl.value.trim() ? nEl.value.trim() : null;
+      t.disabled = true;
+      rpc('approve_publishing_request', { p_request: id, p_decision: dec, p_note: note }).then(function () {
+        toast(dec === 'approved' ? 'تمت الموافقة' : 'تم الرفض');
+        return load();
+      }).then(function () { renderAll(); }).catch(function (err) {
+        t.disabled = false;
+        toast('فشل القرار: ' + String(err.message || err).slice(0, 120), true);
+      });
+    }
   });
 
   document.addEventListener('change', function (e) {
@@ -312,11 +404,11 @@
   var tries = 0;
   var timer = setInterval(function () {
     tries++;
-    boot().then(function () { if (booted) clearInterval(timer); });
+    boot().then(function () { if (booted) { clearInterval(timer); } });
     if (tries > 60) clearInterval(timer);
   }, 800);
 
   var style = document.createElement('style');
-  style.textContent = '.hub-badge{display:inline-block;min-width:18px;padding:0 5px;margin-inline-start:6px;border-radius:9px;background:#2b3a4d;color:#cfe0f0;font-size:11px;line-height:18px;text-align:center}';
+  style.textContent = '.hub-badge{display:inline-block;min-width:18px;padding:0 5px;margin-inline-start:6px;border-radius:9px;background:#c2410c;color:#fff;font-size:11px;line-height:18px;text-align:center}';
   document.head.appendChild(style);
 })();
