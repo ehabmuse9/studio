@@ -104,7 +104,10 @@ def draw_block(img, text, top, size, path, fill=BONE, max_lines=4, accent=None):
     space = font.getlength(" ")
     y = top
     for ln in lines:
-        x = W - MARGIN
+        line_w = sum(font.getlength(w) for w in ln) + space * max(0, len(ln) - 1)
+        # A short single line centred reads as a statement; a paragraph stays
+        # flush right against the margin like the rest of the type system.
+        x = (W + line_w) / 2.0 if (len(lines) == 1 and line_w < (W - 2 * MARGIN) * 0.62) else W - MARGIN
         for w in ln:
             col = ACCENT if (accent and w == accent) else fill
             d.text((x, y), w, font=font, fill=col, anchor="ra",
@@ -128,9 +131,22 @@ def render_one(card, out_dir):
 
     size = 0
     if card.get("title"):
-        size = 128
+        # A single word is a statement on its own: give it the frame.
+        size = 220 if len(card["title"].split()) == 1 else 128
         y, size = draw_block(img, card["title"], y, size, FONT_BLACK,
                              accent=card.get("accent"))
+    elif card.get("stack"):
+        items = card["stack"]
+        sizes = [104, 92, 80]
+        yy = y
+        for i, item in enumerate(items):
+            sz = sizes[i] if i < len(sizes) else sizes[-1]
+            fill = OCHRE if i == len(items) - 1 else BONE
+            yy, used = draw_block(img, item, yy, sz, FONT_BOLD, fill=fill,
+                                  max_lines=2, accent=card.get("accent"))
+            yy += int(sz * 0.55)
+        size = used
+
     elif card.get("columns"):
         cols = card["columns"]
         cf, cs = 84, None
@@ -148,7 +164,9 @@ def render_one(card, out_dir):
     img.save(path)
     rec = {"line": n, "file": path, "font_size": size,
            "arrive_on": card.get("arrive_on"), "hold": card.get("hold"),
-           "text": card.get("title") or " / ".join(card.get("columns") or [])}
+           "motion": card.get("motion"), "accent": card.get("accent"),
+           "text": card.get("title") or " / ".join(card.get("columns") or [])
+                   or " / ".join(card.get("stack") or [])}
     return rec
 
 
