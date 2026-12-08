@@ -39,10 +39,11 @@ jobs:
         with:
           path: ~/.cache/whisper
           key: whisper-large-v3-int8-v1
-      - name: install faster-whisper and the card renderer deps
+      - name: install faster-whisper, the card renderer and the face gate deps
         run: |
           pip install --quiet faster-whisper
           pip install --quiet pillow
+          pip install --quiet opencv-python-headless
       - name: install the forced aligner
         run: |
           pip install --quiet torch torchaudio --index-url https://download.pytorch.org/whl/cpu
