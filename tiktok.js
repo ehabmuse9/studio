@@ -71,7 +71,7 @@
     if (state === "connected") {
       var t = (data && data.token) || {};
       var who = t.open_id ? "الحساب: " + String(t.open_id).slice(0, 12) + "…" : "الحساب مربوط";
-      st.textContent = who + " · ات ربط: " + when(t.updated_at || (data && data.updated_at));
+      st.textContent = who + " · آخر تجديد: " + when(t.updated_at || (data && data.updated_at));
       dis.style.display = "inline-block";
       return;
     }
