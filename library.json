@@ -1,0 +1,1208 @@
+{
+ "version": 1,
+ "generated_at": "2026-12-08",
+ "title_ar": "مكتبة المؤثرات",
+ "note_ar": "كل الملفات دي اتعملت جوه الستوديو (ffmpeg + numpy) ومفيش فيها أي حقوق طرف تالت، فمسموح تستخدمها في تيك توك المونيتايزد وتنزّلها زي ما تحب.",
+ "drive_folder": "https://drive.google.com/drive/folders/1AqV01u0LVEwnCt3s495zySEr_vveayiy",
+ "categories": [
+  {
+   "slug": "transitions",
+   "label_ar": "انتقالات"
+  },
+  {
+   "slug": "cinematic",
+   "label_ar": "سينمائي"
+  },
+  {
+   "slug": "ui",
+   "label_ar": "واجهة وأصوات"
+  },
+  {
+   "slug": "glitch",
+   "label_ar": "جلِتش"
+  },
+  {
+   "slug": "ambience",
+   "label_ar": "أمبينس"
+  },
+  {
+   "slug": "texture",
+   "label_ar": "خامات وتكسير"
+  }
+ ],
+ "licenses": {
+  "studio_generated": {
+   "name": "Studio Generated (no third-party rights)",
+   "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+   "attribution_required": false,
+   "commercial_ok": true,
+   "redistribute_ok": true,
+   "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+   "source_url": null
+  },
+  "note_ar": "الـ65 ملف القديمين في المكتبة (Mixkit) سايبينهم زي ما هما في Drive ومش منشورين بلينك عام، لأن ترخيص Mixkit Free License بيمنع إعادة التوزيع؛ استخدامهم في فيديوهاتك مسموح."
+ },
+ "items": [
+  {
+   "id": "sfx-whoosh-fast",
+   "slug": "whoosh-fast",
+   "name_ar": "سووش سريع",
+   "kind": "sfx",
+   "cat": "transitions",
+   "tags": [
+    "whoosh",
+    "سريع",
+    "cut",
+    "انتقال"
+   ],
+   "file": "whoosh-fast.mp3",
+   "drive_id": "1tPgHOhRjvrfEXwk1e_670mCPVTytVUFl",
+   "size": 10494,
+   "dur": 0.45,
+   "url": "https://drive.google.com/uc?export=download&id=1tPgHOhRjvrfEXwk1e_670mCPVTytVUFl",
+   "view": "https://drive.google.com/file/d/1tPgHOhRjvrfEXwk1e_670mCPVTytVUFl/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-whoosh-deep",
+   "slug": "whoosh-deep",
+   "name_ar": "سووش غامق",
+   "kind": "sfx",
+   "cat": "transitions",
+   "tags": [
+    "whoosh",
+    "غامق",
+    "سينمائي",
+    "انتقال"
+   ],
+   "file": "whoosh-deep.mp3",
+   "drive_id": "1-PeuNfrKdrnVAA_EghOwDt4HfQf-n8JT",
+   "size": 19375,
+   "dur": 0.9,
+   "url": "https://drive.google.com/uc?export=download&id=1-PeuNfrKdrnVAA_EghOwDt4HfQf-n8JT",
+   "view": "https://drive.google.com/file/d/1-PeuNfrKdrnVAA_EghOwDt4HfQf-n8JT/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-whoosh-reverse",
+   "slug": "whoosh-reverse",
+   "name_ar": "سووش عكسي",
+   "kind": "sfx",
+   "cat": "transitions",
+   "tags": [
+    "whoosh",
+    "عكسي",
+    "in",
+    "انتقال"
+   ],
+   "file": "whoosh-reverse.mp3",
+   "drive_id": "1ypjU4kN-NW9O9V3inSTnyRyT4GIcD0ys",
+   "size": 17285,
+   "dur": 0.8,
+   "url": "https://drive.google.com/uc?export=download&id=1ypjU4kN-NW9O9V3inSTnyRyT4GIcD0ys",
+   "view": "https://drive.google.com/file/d/1ypjU4kN-NW9O9V3inSTnyRyT4GIcD0ys/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-swish-cloth",
+   "slug": "swish-cloth",
+   "name_ar": "سويش قصير",
+   "kind": "sfx",
+   "cat": "transitions",
+   "tags": [
+    "swish",
+    "قصير",
+    "ملابس",
+    "انتقال"
+   ],
+   "file": "swish-cloth.mp3",
+   "drive_id": "1EcRrQHNB5ksQ1zctmJ7sqDlCHdoVSCQV",
+   "size": 6836,
+   "dur": 0.28,
+   "url": "https://drive.google.com/uc?export=download&id=1EcRrQHNB5ksQ1zctmJ7sqDlCHdoVSCQV",
+   "view": "https://drive.google.com/file/d/1EcRrQHNB5ksQ1zctmJ7sqDlCHdoVSCQV/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-riser-tension",
+   "slug": "riser-tension",
+   "name_ar": "رايزر توتّر",
+   "kind": "sfx",
+   "cat": "transitions",
+   "tags": [
+    "riser",
+    "تصعيد",
+    "توتّر"
+   ],
+   "file": "riser-tension.mp3",
+   "drive_id": "1VsfIlnGGcepmI8F1SL170UnntfJM2EjE",
+   "size": 49155,
+   "dur": 2.4,
+   "url": "https://drive.google.com/uc?export=download&id=1VsfIlnGGcepmI8F1SL170UnntfJM2EjE",
+   "view": "https://drive.google.com/file/d/1VsfIlnGGcepmI8F1SL170UnntfJM2EjE/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-riser-short",
+   "slug": "riser-short",
+   "name_ar": "رايزر قصير",
+   "kind": "sfx",
+   "cat": "transitions",
+   "tags": [
+    "riser",
+    "قصير",
+    "تصعيد"
+   ],
+   "file": "riser-short.mp3",
+   "drive_id": "1qd1BieX5ccNLpwptBNdZDF37Yn0FMF_a",
+   "size": 23555,
+   "dur": 1.1,
+   "url": "https://drive.google.com/uc?export=download&id=1qd1BieX5ccNLpwptBNdZDF37Yn0FMF_a",
+   "view": "https://drive.google.com/file/d/1qd1BieX5ccNLpwptBNdZDF37Yn0FMF_a/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-sub-drop",
+   "slug": "sub-drop",
+   "name_ar": "سب دروب",
+   "kind": "sfx",
+   "cat": "transitions",
+   "tags": [
+    "sub",
+    "drop",
+    "بيس",
+    "هبوط"
+   ],
+   "file": "sub-drop.mp3",
+   "drive_id": "1E8LvIyBMU7pIJvBpxoFu1c6-eVlFBtqy",
+   "size": 29302,
+   "dur": 1.4,
+   "url": "https://drive.google.com/uc?export=download&id=1E8LvIyBMU7pIJvBpxoFu1c6-eVlFBtqy",
+   "view": "https://drive.google.com/file/d/1E8LvIyBMU7pIJvBpxoFu1c6-eVlFBtqy/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-reverse-swell",
+   "slug": "reverse-swell",
+   "name_ar": "سويل عكسي",
+   "kind": "sfx",
+   "cat": "transitions",
+   "tags": [
+    "swell",
+    "عكسي",
+    "قبل الهيت"
+   ],
+   "file": "reverse-swell.mp3",
+   "drive_id": "1H_iq1JM3SdshXejE8oKBDNjp4XPuyj3a",
+   "size": 37138,
+   "dur": 1.8,
+   "url": "https://drive.google.com/uc?export=download&id=1H_iq1JM3SdshXejE8oKBDNjp4XPuyj3a",
+   "view": "https://drive.google.com/file/d/1H_iq1JM3SdshXejE8oKBDNjp4XPuyj3a/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-boom-hit",
+   "slug": "boom-hit",
+   "name_ar": "بووم سينمائي",
+   "kind": "sfx",
+   "cat": "cinematic",
+   "tags": [
+    "boom",
+    "هيت",
+    "ضربة",
+    "ثقيل"
+   ],
+   "file": "boom-hit.mp3",
+   "drive_id": "1Use3d7yqHZ9i2azYWY3cjaZNulzz6SXl",
+   "size": 53334,
+   "dur": 2.6,
+   "url": "https://drive.google.com/uc?export=download&id=1Use3d7yqHZ9i2azYWY3cjaZNulzz6SXl",
+   "view": "https://drive.google.com/file/d/1Use3d7yqHZ9i2azYWY3cjaZNulzz6SXl/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-impact-hard",
+   "slug": "impact-hard",
+   "name_ar": "ضربة قوية",
+   "kind": "sfx",
+   "cat": "cinematic",
+   "tags": [
+    "impact",
+    "ضربة",
+    "قوية"
+   ],
+   "file": "impact-hard.mp3",
+   "drive_id": "1KGV3Qbpqx06Jyq55Cu0qruTBscyZqNxu",
+   "size": 27212,
+   "dur": 1.3,
+   "url": "https://drive.google.com/uc?export=download&id=1KGV3Qbpqx06Jyq55Cu0qruTBscyZqNxu",
+   "view": "https://drive.google.com/file/d/1KGV3Qbpqx06Jyq55Cu0qruTBscyZqNxu/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-impact-soft",
+   "slug": "impact-soft",
+   "name_ar": "ضربة ناعمة",
+   "kind": "sfx",
+   "cat": "cinematic",
+   "tags": [
+    "impact",
+    "ناعم",
+    "لكمة"
+   ],
+   "file": "impact-soft.mp3",
+   "drive_id": "1tX1xjahQ0RHYgosiZvvFgz-b6qoE6do9",
+   "size": 21465,
+   "dur": 1.0,
+   "url": "https://drive.google.com/uc?export=download&id=1tX1xjahQ0RHYgosiZvvFgz-b6qoE6do9",
+   "view": "https://drive.google.com/file/d/1tX1xjahQ0RHYgosiZvvFgz-b6qoE6do9/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-heartbeat",
+   "slug": "heartbeat",
+   "name_ar": "نبض قلب",
+   "kind": "sfx",
+   "cat": "cinematic",
+   "tags": [
+    "قلب",
+    "توتر",
+    "خوف",
+    "heartbeat"
+   ],
+   "file": "heartbeat.mp3",
+   "drive_id": "17JPm4WPNCAYNGFf_HVfid1WYSb-Vodlg",
+   "size": 49155,
+   "dur": 2.4,
+   "url": "https://drive.google.com/uc?export=download&id=17JPm4WPNCAYNGFf_HVfid1WYSb-Vodlg",
+   "view": "https://drive.google.com/file/d/17JPm4WPNCAYNGFf_HVfid1WYSb-Vodlg/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-sting-dark",
+   "slug": "sting-dark",
+   "name_ar": "ستينج درامي",
+   "kind": "sfx",
+   "cat": "cinematic",
+   "tags": [
+    "sting",
+    "توتر",
+    "درامي"
+   ],
+   "file": "sting-dark.mp3",
+   "drive_id": "1fhb-L90eWdkkMnliRlun48pN3k1_sMP6",
+   "size": 45498,
+   "dur": 2.2,
+   "url": "https://drive.google.com/uc?export=download&id=1fhb-L90eWdkkMnliRlun48pN3k1_sMP6",
+   "view": "https://drive.google.com/file/d/1fhb-L90eWdkkMnliRlun48pN3k1_sMP6/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-tape-stop",
+   "slug": "tape-stop",
+   "name_ar": "توقف شريط",
+   "kind": "sfx",
+   "cat": "cinematic",
+   "tags": [
+    "tape",
+    "stop",
+    "قديم",
+    "توقف"
+   ],
+   "file": "tape-stop.mp3",
+   "drive_id": "1i7k8UZ-Roy4eori6xwHJc1-sW-WLhErO",
+   "size": 21465,
+   "dur": 1.0,
+   "url": "https://drive.google.com/uc?export=download&id=1i7k8UZ-Roy4eori6xwHJc1-sW-WLhErO",
+   "view": "https://drive.google.com/file/d/1i7k8UZ-Roy4eori6xwHJc1-sW-WLhErO/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-click-soft",
+   "slug": "click-soft",
+   "name_ar": "كليك ناعم",
+   "kind": "sfx",
+   "cat": "ui",
+   "tags": [
+    "click",
+    "زرار",
+    "ناعم"
+   ],
+   "file": "click-soft.mp3",
+   "drive_id": "1xZhoqZKpBZaLR9CexhOqsNhO8ySfCE3w",
+   "size": 2134,
+   "dur": 0.05,
+   "url": "https://drive.google.com/uc?export=download&id=1xZhoqZKpBZaLR9CexhOqsNhO8ySfCE3w",
+   "view": "https://drive.google.com/file/d/1xZhoqZKpBZaLR9CexhOqsNhO8ySfCE3w/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-click-hard",
+   "slug": "click-hard",
+   "name_ar": "كليك حاد",
+   "kind": "sfx",
+   "cat": "ui",
+   "tags": [
+    "click",
+    "زرار",
+    "حاد"
+   ],
+   "file": "click-hard.mp3",
+   "drive_id": "1rpmdxdIXrXc652pPQ7AZW2tJuFOif746",
+   "size": 2657,
+   "dur": 0.06,
+   "url": "https://drive.google.com/uc?export=download&id=1rpmdxdIXrXc652pPQ7AZW2tJuFOif746",
+   "view": "https://drive.google.com/file/d/1rpmdxdIXrXc652pPQ7AZW2tJuFOif746/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-pop",
+   "slug": "pop",
+   "name_ar": "بوب ظهور",
+   "kind": "sfx",
+   "cat": "ui",
+   "tags": [
+    "pop",
+    "فقاعة",
+    "ظهور"
+   ],
+   "file": "pop.mp3",
+   "drive_id": "1x3pc3nWnNwEmQWlbfIgio6FmDO31PQ-m",
+   "size": 3702,
+   "dur": 0.12,
+   "url": "https://drive.google.com/uc?export=download&id=1x3pc3nWnNwEmQWlbfIgio6FmDO31PQ-m",
+   "view": "https://drive.google.com/file/d/1x3pc3nWnNwEmQWlbfIgio6FmDO31PQ-m/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-notify-two-tone",
+   "slug": "notify-two-tone",
+   "name_ar": "إشعار نغمتين",
+   "kind": "sfx",
+   "cat": "ui",
+   "tags": [
+    "notify",
+    "تنبيه",
+    "إشعار"
+   ],
+   "file": "notify-two-tone.mp3",
+   "drive_id": "1eG7nxB6d9Syrm4sMn6e5Q1onVKtA2Qvh",
+   "size": 11016,
+   "dur": 0.49,
+   "url": "https://drive.google.com/uc?export=download&id=1eG7nxB6d9Syrm4sMn6e5Q1onVKtA2Qvh",
+   "view": "https://drive.google.com/file/d/1eG7nxB6d9Syrm4sMn6e5Q1onVKtA2Qvh/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-notify-chime",
+   "slug": "notify-chime",
+   "name_ar": "شيم إشعار",
+   "kind": "sfx",
+   "cat": "ui",
+   "tags": [
+    "chime",
+    "إشعار",
+    "نجاح"
+   ],
+   "file": "notify-chime.mp3",
+   "drive_id": "1_xWn_LPmn4kW0PxJIwMXmFvNr44Q9b_t",
+   "size": 17285,
+   "dur": 0.8,
+   "url": "https://drive.google.com/uc?export=download&id=1_xWn_LPmn4kW0PxJIwMXmFvNr44Q9b_t",
+   "view": "https://drive.google.com/file/d/1_xWn_LPmn4kW0PxJIwMXmFvNr44Q9b_t/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-error-buzz",
+   "slug": "error-buzz",
+   "name_ar": "بَز خطأ",
+   "kind": "sfx",
+   "cat": "ui",
+   "tags": [
+    "error",
+    "خطأ",
+    "buzz"
+   ],
+   "file": "error-buzz.mp3",
+   "drive_id": "1gpKL678DdYMCUUsDyhIiedfZ64JcKCmK",
+   "size": 8404,
+   "dur": 0.35,
+   "url": "https://drive.google.com/uc?export=download&id=1gpKL678DdYMCUUsDyhIiedfZ64JcKCmK",
+   "view": "https://drive.google.com/file/d/1gpKL678DdYMCUUsDyhIiedfZ64JcKCmK/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-success-ding",
+   "slug": "success-ding",
+   "name_ar": "دينج نجاح",
+   "kind": "sfx",
+   "cat": "ui",
+   "tags": [
+    "success",
+    "نجاح",
+    "تمام"
+   ],
+   "file": "success-ding.mp3",
+   "drive_id": "1Hp0gK_PdAZgHLNnGW2iNblPAy7jCFIOQ",
+   "size": 17285,
+   "dur": 0.8,
+   "url": "https://drive.google.com/uc?export=download&id=1Hp0gK_PdAZgHLNnGW2iNblPAy7jCFIOQ",
+   "view": "https://drive.google.com/file/d/1Hp0gK_PdAZgHLNnGW2iNblPAy7jCFIOQ/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-glitch-digital-01",
+   "slug": "glitch-digital-01",
+   "name_ar": "جلِتش ديجيتال ١",
+   "kind": "sfx",
+   "cat": "glitch",
+   "tags": [
+    "glitch",
+    "ديجيتال",
+    "تقطيع"
+   ],
+   "file": "glitch-digital-01.mp3",
+   "drive_id": "1Z0OJ_EKIlwXMo90RBFtgfRlzZ3_R_8tf",
+   "size": 15196,
+   "dur": 0.7,
+   "url": "https://drive.google.com/uc?export=download&id=1Z0OJ_EKIlwXMo90RBFtgfRlzZ3_R_8tf",
+   "view": "https://drive.google.com/file/d/1Z0OJ_EKIlwXMo90RBFtgfRlzZ3_R_8tf/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-glitch-digital-02",
+   "slug": "glitch-digital-02",
+   "name_ar": "جلِتش ديجيتال ٢",
+   "kind": "sfx",
+   "cat": "glitch",
+   "tags": [
+    "glitch",
+    "قصير",
+    "خطأ"
+   ],
+   "file": "glitch-digital-02.mp3",
+   "drive_id": "1bhWO-Gxfl7-AcsZ_Ggacofsbrh2M02f1",
+   "size": 11538,
+   "dur": 0.5,
+   "url": "https://drive.google.com/uc?export=download&id=1bhWO-Gxfl7-AcsZ_Ggacofsbrh2M02f1",
+   "view": "https://drive.google.com/file/d/1bhWO-Gxfl7-AcsZ_Ggacofsbrh2M02f1/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-static-burst",
+   "slug": "static-burst",
+   "name_ar": "تشويش ستاتيك",
+   "kind": "sfx",
+   "cat": "glitch",
+   "tags": [
+    "static",
+    "تشويش",
+    "راديو"
+   ],
+   "file": "static-burst.mp3",
+   "drive_id": "1pxtntg7Rh7V7_EcRobEMx_BF7dqeK0Cq",
+   "size": 19375,
+   "dur": 0.9,
+   "url": "https://drive.google.com/uc?export=download&id=1pxtntg7Rh7V7_EcRobEMx_BF7dqeK0Cq",
+   "view": "https://drive.google.com/file/d/1pxtntg7Rh7V7_EcRobEMx_BF7dqeK0Cq/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-radio-scan",
+   "slug": "radio-scan",
+   "name_ar": "سكان راديو",
+   "kind": "sfx",
+   "cat": "glitch",
+   "tags": [
+    "radio",
+    "مشوش",
+    "موجة"
+   ],
+   "file": "radio-scan.mp3",
+   "drive_id": "1Pt5hf1BsTTW4YnlFN71cIj9sIHek2fxV",
+   "size": 33481,
+   "dur": 1.6,
+   "url": "https://drive.google.com/uc?export=download&id=1Pt5hf1BsTTW4YnlFN71cIj9sIHek2fxV",
+   "view": "https://drive.google.com/file/d/1Pt5hf1BsTTW4YnlFN71cIj9sIHek2fxV/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-room-tone",
+   "slug": "room-tone",
+   "name_ar": "صوت غرفة",
+   "kind": "sfx",
+   "cat": "ambience",
+   "tags": [
+    "room",
+    "هدوء",
+    "خلفية"
+   ],
+   "file": "room-tone.mp3",
+   "drive_id": "1hG85ar0Z3T8RxJUf_RsSwB1P8vfYL6CO",
+   "size": 161481,
+   "dur": 8.0,
+   "url": "https://drive.google.com/uc?export=download&id=1hG85ar0Z3T8RxJUf_RsSwB1P8vfYL6CO",
+   "view": "https://drive.google.com/file/d/1hG85ar0Z3T8RxJUf_RsSwB1P8vfYL6CO/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-wind",
+   "slug": "wind",
+   "name_ar": "ريح",
+   "kind": "sfx",
+   "cat": "ambience",
+   "tags": [
+    "ريح",
+    "خارجي",
+    "طبيعة"
+   ],
+   "file": "wind.mp3",
+   "drive_id": "1EkXyVNfx9nAnS7Fh7gmpLyb3SX1fQVPA",
+   "size": 161481,
+   "dur": 8.0,
+   "url": "https://drive.google.com/uc?export=download&id=1EkXyVNfx9nAnS7Fh7gmpLyb3SX1fQVPA",
+   "view": "https://drive.google.com/file/d/1EkXyVNfx9nAnS7Fh7gmpLyb3SX1fQVPA/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-city-far",
+   "slug": "city-far",
+   "name_ar": "مدينة بعيدة",
+   "kind": "sfx",
+   "cat": "ambience",
+   "tags": [
+    "مدينة",
+    "شارع",
+    "بعيد"
+   ],
+   "file": "city-far.mp3",
+   "drive_id": "1TyP8Xjtmvru3hTn0uAmwyDeUX6_f17-v",
+   "size": 161481,
+   "dur": 8.0,
+   "url": "https://drive.google.com/uc?export=download&id=1TyP8Xjtmvru3hTn0uAmwyDeUX6_f17-v",
+   "view": "https://drive.google.com/file/d/1TyP8Xjtmvru3hTn0uAmwyDeUX6_f17-v/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "sfx-crowd-murmur",
+   "slug": "crowd-murmur",
+   "name_ar": "همس زحمة",
+   "kind": "sfx",
+   "cat": "ambience",
+   "tags": [
+    "ناس",
+    "زحمة",
+    "همس"
+   ],
+   "file": "crowd-murmur.mp3",
+   "drive_id": "13kBThPnOfzFKnYgs3HiK_CUDDq8Lo3D-",
+   "size": 161481,
+   "dur": 8.0,
+   "url": "https://drive.google.com/uc?export=download&id=13kBThPnOfzFKnYgs3HiK_CUDDq8Lo3D-",
+   "view": "https://drive.google.com/file/d/13kBThPnOfzFKnYgs3HiK_CUDDq8Lo3D-/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "vfx-light-leak-warm",
+   "slug": "light-leak-warm",
+   "name_ar": "ليك ضوء دافي",
+   "kind": "vfx",
+   "cat": "cinematic",
+   "tags": [
+    "light leak",
+    "ضوء",
+    "دافي",
+    "overlay"
+   ],
+   "file": "light-leak-warm.mp4",
+   "drive_id": "1nbkUnBvOk9W-xSB7k8efbgqGmk7o-hS1",
+   "size": 341909,
+   "dur": 4.0,
+   "w": 1080,
+   "h": 1920,
+   "blend": "screen",
+   "url": "https://drive.google.com/uc?export=download&id=1nbkUnBvOk9W-xSB7k8efbgqGmk7o-hS1",
+   "view": "https://drive.google.com/file/d/1nbkUnBvOk9W-xSB7k8efbgqGmk7o-hS1/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "vfx-light-leak-blue",
+   "slug": "light-leak-blue",
+   "name_ar": "ليك ضوء أزرق",
+   "kind": "vfx",
+   "cat": "cinematic",
+   "tags": [
+    "light leak",
+    "ضوء",
+    "أزرق",
+    "overlay"
+   ],
+   "file": "light-leak-blue.mp4",
+   "drive_id": "1PCPQNXFSAkU-nfh1YRh-WeeHnHS4Rzlo",
+   "size": 350661,
+   "dur": 4.0,
+   "w": 1080,
+   "h": 1920,
+   "blend": "screen",
+   "url": "https://drive.google.com/uc?export=download&id=1PCPQNXFSAkU-nfh1YRh-WeeHnHS4Rzlo",
+   "view": "https://drive.google.com/file/d/1PCPQNXFSAkU-nfh1YRh-WeeHnHS4Rzlo/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "vfx-film-burn",
+   "slug": "film-burn",
+   "name_ar": "حرق فيلم",
+   "kind": "vfx",
+   "cat": "cinematic",
+   "tags": [
+    "film burn",
+    "حرق",
+    "فيلم",
+    "انتقال"
+   ],
+   "file": "film-burn.mp4",
+   "drive_id": "1AoPjOKC_zDqoF2L2xKIju3pMOHbwzw0h",
+   "size": 173346,
+   "dur": 2.5,
+   "w": 1080,
+   "h": 1920,
+   "blend": "screen",
+   "url": "https://drive.google.com/uc?export=download&id=1AoPjOKC_zDqoF2L2xKIju3pMOHbwzw0h",
+   "view": "https://drive.google.com/file/d/1AoPjOKC_zDqoF2L2xKIju3pMOHbwzw0h/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "vfx-particles-bokeh",
+   "slug": "particles-bokeh",
+   "name_ar": "بوكيه جزيئات",
+   "kind": "vfx",
+   "cat": "cinematic",
+   "tags": [
+    "bokeh",
+    "جزيئات",
+    "بوكيه",
+    "overlay"
+   ],
+   "file": "particles-bokeh.mp4",
+   "drive_id": "1PEFavHHfjDLRUl3D6DMU9ckxjx0zRSgc",
+   "size": 70261,
+   "dur": 4.0,
+   "w": 1080,
+   "h": 1920,
+   "blend": "screen",
+   "url": "https://drive.google.com/uc?export=download&id=1PEFavHHfjDLRUl3D6DMU9ckxjx0zRSgc",
+   "view": "https://drive.google.com/file/d/1PEFavHHfjDLRUl3D6DMU9ckxjx0zRSgc/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "vfx-film-grain-soft",
+   "slug": "film-grain-soft",
+   "name_ar": "حبيبات ناعمة",
+   "kind": "vfx",
+   "cat": "texture",
+   "tags": [
+    "grain",
+    "حبيبات",
+    "خامة",
+    "film"
+   ],
+   "file": "film-grain-soft.mp4",
+   "drive_id": "1iGh9yGQCfmVhA60hjD0uV9LyOVJC7lg8",
+   "size": 2747519,
+   "dur": 2.0,
+   "w": 540,
+   "h": 960,
+   "blend": "screen",
+   "url": "https://drive.google.com/uc?export=download&id=1iGh9yGQCfmVhA60hjD0uV9LyOVJC7lg8",
+   "view": "https://drive.google.com/file/d/1iGh9yGQCfmVhA60hjD0uV9LyOVJC7lg8/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "vfx-film-grain-heavy",
+   "slug": "film-grain-heavy",
+   "name_ar": "حبيبات قوية",
+   "kind": "vfx",
+   "cat": "texture",
+   "tags": [
+    "grain",
+    "حبيبات",
+    "خشن",
+    "film"
+   ],
+   "file": "film-grain-heavy.mp4",
+   "drive_id": "1sRRdicoh0xs2Z4xOOLbFqY5NO7fMJbpF",
+   "size": 5270884,
+   "dur": 2.0,
+   "w": 540,
+   "h": 960,
+   "blend": "screen",
+   "url": "https://drive.google.com/uc?export=download&id=1sRRdicoh0xs2Z4xOOLbFqY5NO7fMJbpF",
+   "view": "https://drive.google.com/file/d/1sRRdicoh0xs2Z4xOOLbFqY5NO7fMJbpF/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "vfx-dust-scratches",
+   "slug": "dust-scratches",
+   "name_ar": "أتربة ونقط",
+   "kind": "vfx",
+   "cat": "texture",
+   "tags": [
+    "dust",
+    "أتربة",
+    "نقط",
+    "خدوش"
+   ],
+   "file": "dust-scratches.mp4",
+   "drive_id": "194mSFJ-eRLAJLQKrPKdec0v_7TRm1hBz",
+   "size": 38235,
+   "dur": 4.0,
+   "w": 720,
+   "h": 1280,
+   "blend": "screen",
+   "url": "https://drive.google.com/uc?export=download&id=194mSFJ-eRLAJLQKrPKdec0v_7TRm1hBz",
+   "view": "https://drive.google.com/file/d/194mSFJ-eRLAJLQKrPKdec0v_7TRm1hBz/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "vfx-scanlines-crt",
+   "slug": "scanlines-crt",
+   "name_ar": "خطوط CRT",
+   "kind": "vfx",
+   "cat": "texture",
+   "tags": [
+    "scanlines",
+    "خطوط",
+    "تلفزيون",
+    "crt"
+   ],
+   "file": "scanlines-crt.mp4",
+   "drive_id": "1kv-R2PpeEWNR57m_o9rNtaiu4RiJOf67",
+   "size": 31117,
+   "dur": 3.0,
+   "w": 720,
+   "h": 1280,
+   "blend": "screen",
+   "url": "https://drive.google.com/uc?export=download&id=1kv-R2PpeEWNR57m_o9rNtaiu4RiJOf67",
+   "view": "https://drive.google.com/file/d/1kv-R2PpeEWNR57m_o9rNtaiu4RiJOf67/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "vfx-vignette-pulse",
+   "slug": "vignette-pulse",
+   "name_ar": "فينييت نابض",
+   "kind": "vfx",
+   "cat": "texture",
+   "tags": [
+    "vignette",
+    "فينييت",
+    "تعتيم"
+   ],
+   "file": "vignette-pulse.mp4",
+   "drive_id": "1kll0BmPrUJ1ttiFzUzhRS7BsqvWxwDLp",
+   "size": 84912,
+   "dur": 4.0,
+   "w": 1080,
+   "h": 1920,
+   "blend": "multiply",
+   "url": "https://drive.google.com/uc?export=download&id=1kll0BmPrUJ1ttiFzUzhRS7BsqvWxwDLp",
+   "view": "https://drive.google.com/file/d/1kll0BmPrUJ1ttiFzUzhRS7BsqvWxwDLp/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "vfx-glitch-rgb",
+   "slug": "glitch-rgb",
+   "name_ar": "جلِتش RGB",
+   "kind": "vfx",
+   "cat": "glitch",
+   "tags": [
+    "glitch",
+    "rgb",
+    "تكسير",
+    "overlay"
+   ],
+   "file": "glitch-rgb.mp4",
+   "drive_id": "1OaGzRaCqA8vua5c8bxMvhKK213d8EGGz",
+   "size": 596801,
+   "dur": 2.0,
+   "w": 720,
+   "h": 1280,
+   "blend": "screen",
+   "url": "https://drive.google.com/uc?export=download&id=1OaGzRaCqA8vua5c8bxMvhKK213d8EGGz",
+   "view": "https://drive.google.com/file/d/1OaGzRaCqA8vua5c8bxMvhKK213d8EGGz/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "vfx-glitch-datamosh",
+   "slug": "glitch-datamosh",
+   "name_ar": "جلِتش داتاموش",
+   "kind": "vfx",
+   "cat": "glitch",
+   "tags": [
+    "glitch",
+    "datamosh",
+    "تقطيع"
+   ],
+   "file": "glitch-datamosh.mp4",
+   "drive_id": "1TdNo6cgNRqIMw_cmdjcpiShL2jzDs9q0",
+   "size": 16918,
+   "dur": 2.0,
+   "w": 720,
+   "h": 1280,
+   "blend": "screen",
+   "url": "https://drive.google.com/uc?export=download&id=1TdNo6cgNRqIMw_cmdjcpiShL2jzDs9q0",
+   "view": "https://drive.google.com/file/d/1TdNo6cgNRqIMw_cmdjcpiShL2jzDs9q0/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  },
+  {
+   "id": "vfx-flash-white",
+   "slug": "flash-white",
+   "name_ar": "فلاش أبيض",
+   "kind": "vfx",
+   "cat": "transitions",
+   "tags": [
+    "flash",
+    "فلاش",
+    "انتقال",
+    "وميض"
+   ],
+   "file": "flash-white.mp4",
+   "drive_id": "1oPHcX9WFjQBIUwWn-fUeAjqgNyecTxa8",
+   "size": 5907,
+   "dur": 1.5,
+   "w": 1080,
+   "h": 1920,
+   "blend": "screen",
+   "url": "https://drive.google.com/uc?export=download&id=1oPHcX9WFjQBIUwWn-fUeAjqgNyecTxa8",
+   "view": "https://drive.google.com/file/d/1oPHcX9WFjQBIUwWn-fUeAjqgNyecTxa8/view",
+   "lic": {
+    "name": "Studio Generated (no third-party rights)",
+    "name_ar": "مُولَّد جوه الستوديو — مفيش حقوق طرف تالت",
+    "attribution_required": false,
+    "commercial_ok": true,
+    "redistribute_ok": true,
+    "source": "Generated with ffmpeg + numpy for ehabjoe0 studio, 2026-12-08",
+    "source_url": null
+   }
+  }
+ ]
+}
