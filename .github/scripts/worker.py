@@ -500,7 +500,7 @@ def h_assemble(h, job):
             ready.append((sh, s["asset_id"], first))
     if missing:
         raise RuntimeError("assembly stopped, %d of %d shots have no asset: %s"
-                           % (len(missing), len(shots), "; ".join(missing[:8])))
+                           % (len(missing), len(shots), "; ".join(missing)))
     ids = ",".join('"%s"' % a for _, a, _ in ready)
     arows = rows(h, "/rest/v1/assets?select=id,name,storage_path,drive_url,kind&id=in.(%s)" % ids)
     byid = dict((a["id"], a) for a in arows)
