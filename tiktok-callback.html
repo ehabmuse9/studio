@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ربط تيك توك · ستوديو ehabjoe0</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:#0f1115; color:#e8eaed; }
+  main { max-width: 34rem; padding: 2rem; text-align: center; line-height: 1.8; }
+  h1 { font-size: 1.35rem; margin: 0 0 .75rem; }
+  p  { margin: .5rem 0; color:#c7ccd4; }
+  .bad { color:#ff9b9b; }
+  .ok  { color:#8ce99a; }
+  a { color:#7cc4ff; }
+  .spin { display:inline-block; width:1rem; height:1rem; border:2px solid #7cc4ff;
+          border-top-color:transparent; border-radius:50%; animation:r 1s linear infinite; vertical-align:-2px; }
+  @keyframes r { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">بنجهّز الربط…</h1>
+  <p id="msg"><span class="spin"></span></p>
+  <p><a href="https://ehabmuse9.github.io/studio/">رجوع للاستوديو</a></p>
+</main>
+<script>
+(function () {
+  var FN = "https://pmasbjnnzkfrnqpolnzi.supabase.co/functions/v1/tiktok-auth-callback";
+  var KEY = "sb-pmasbjnnzkfrnqpolnzi-auth-token";
+  var title = document.getElementById("title");
+  var msg = document.getElementById("msg");
+
+  function done(t, m, bad) {
+    title.textContent = t;
+    title.className = bad ? "bad" : "ok";
+    msg.textContent = m;
+  }
+
+  function session() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (o && o.access_token) return o;
+      if (o && o.currentSession && o.currentSession.access_token) return o.currentSession;
+      return null;
+    } catch (e) { return null; }
+  }
+
+  var q = new URLSearchParams(location.search);
+  var err = q.get("error") || q.get("error_description");
+  var code = q.get("code");
+  var state = q.get("state");
+
+  if (err) { done("الربط مااتعملش", "تيك توك رجّع: " + err, true); return; }
+  if (!code || !state) { done("الربط مااتعملش", "الرابط وصل من غير code أو state.", true); return; }
+
+  var s = session();
+  if (!s) {
+    done("محتاج تسجّل دخول الأول", "افتح الاستوديو، سجّل دخول، وبعدين ابدأ الربط من هناك.", true);
+    return;
+  }
+
+  fetch(FN, {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + s.access_token, "Content-Type": "application/json" },
+    body: JSON.stringify({ code: code, state: state })
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; });
+  }).then(function (res) {
+    if (res.ok && res.j && res.j.connected) {
+      done("تم الربط", "حساب تيك توك اتوصل بالاستوديو. التوكنز محفوظة على السيرفر، مش في المتصفح.");
+    } else {
+      var why = (res.j && (res.j.error_description || res.j.error || res.j.detail)) || ("HTTP " + res.status);
+      done("الربط مااتعملش", String(why), true);
+    }
+  }).catch(function (e) {
+    done("الربط مااتعملش", "مفيش اتصال بالسيرفر: " + (e && e.message ? e.message : e), true);
+  });
+})();
+</script>
+</body>
+</html>
