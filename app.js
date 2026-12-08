@@ -262,6 +262,14 @@
         esc((p.title || 'بدون عنوان').slice(0, 60)) + '</option>';
     }).join('');
   }
+
+  function outOptions() {
+    return S.outputs.map(function (o) {
+      var pr = S.projects.filter(function (x) { return x.id === o.project_id; })[0];
+      return '<option value="' + esc(o.id) + '">' +
+        esc((pr ? pr.title.slice(0, 20) + ' · ' : '') + (o.label || o.kind || 'مخرج')) + '</option>';
+    }).join('');
+  }
   function selBar() {
     if (!S.projects.length) return '<div class="card"><div class="empty">مفيش مشاريع. اعمل مشروع من خط الإنتاج.</div></div>';
     return '<div class="card tight"><label class="lbl">المشروع</label>' +
@@ -702,7 +710,8 @@
   function rReview() {
     var html = '<h2 class="sec">طلب نشر جديد</h2><div class="card">' +
       '<div class="grid2"><div><label class="lbl">المشروع</label><select id="pb_proj">' + projOptions() + '</select></div>' +
-      '<div><label class="lbl">طريقة النشر</label><select id="pb_mode"><option value="upload">رفع للمراجعة (upload)</option><option value="direct">نشر مباشر (direct)</option></select></div></div>' +
+      '<div><label class="lbl">المخرج (اختياري)</label><select id="pb_out"><option value="">بدون مخرج</option>' + outOptions() + '</select></div></div>' +
+      '<div class="grid2"><div><label class="lbl">طريقة النشر</label><select id="pb_mode"><option value="upload">رفع للمراجعة (upload)</option><option value="direct">نشر مباشر (direct)</option></select></div></div>' +
       '<div><label class="lbl">الكابشن</label><input id="pb_caption" placeholder="نص البوست"></div>' +
       '<div class="row" style="margin-top:12px"><button class="btn pri" data-act="newpub">اعمل طلب نشر</button></div>' +
       '<div class="note">الطلب بيتعمل draft على المشروع المختار. بعد كده تبعته للمراجعة وتوافق أو ترفض من نفس الشاشة.</div></div>';
@@ -723,6 +732,10 @@
         '<div class="meta">' + esc(String(v.caption || '').slice(0, 90)) + '</div>' +
         '<div class="chips"><span class="chip">' + esc(v.status) + '</span><span class="chip">' + esc(v.publish_mode) + '</span>' +
         '<span class="chip">' + esc(when(v.created_at)) + '</span></div>' +
+        (function () {
+          var ou = S.outputs.filter(function (x) { return x.id === v.production_output_id; })[0];
+          return ou ? '<div class="meta">المخرج: ' + esc(ou.label || ou.kind || 'مخرج') + '</div>' : '';
+        })() +
         (v.review_note ? '<div class="meta">ملاحظة: ' + esc(v.review_note) + '</div>' : '') +
         '</div><div class="row">' + acts + '</div></div>';
     });
@@ -947,7 +960,8 @@
       if (!np) { toast('اختار مشروع الأول'); return; }
       var npc = (el('pb_caption').value || '').trim();
       var npo = await rpc('create_publishing_request', {
-        p_project: np, p_caption: npc, p_mode: el('pb_mode').value
+        p_project: np, p_caption: npc, p_mode: el('pb_mode').value,
+        p_output: (el('pb_out') && el('pb_out').value) || null
       });
       if (npo) { el('pb_caption').value = ''; await loadAll(); toast('الطلب اتعمل · ' + (npo.status || 'draft')); }
       return;
