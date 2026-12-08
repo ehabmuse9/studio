@@ -263,8 +263,8 @@
     }).join('');
   }
 
-  function outOptions() {
-    return S.outputs.map(function (o) {
+  function outOptions(pid) {
+    return S.outputs.filter(function (o) { return !pid || o.project_id === pid; }).map(function (o) {
       var pr = S.projects.filter(function (x) { return x.id === o.project_id; })[0];
       return '<option value="' + esc(o.id) + '">' +
         esc((pr ? pr.title.slice(0, 20) + ' · ' : '') + (o.label || o.kind || 'مخرج')) + '</option>';
@@ -709,7 +709,7 @@
   /* ---------------- 12. review: publishing requests + audit ---------------- */
   function rReview() {
     var html = '<h2 class="sec">طلب نشر جديد</h2><div class="card">' +
-      '<div class="grid2"><div><label class="lbl">المشروع</label><select id="pb_proj">' + projOptions() + '</select></div>' +
+      '<div class="grid2"><div><label class="lbl">المشروع</label><select id="pb_proj" data-act="pbproj">' + projOptions() + '</select></div>' +
       '<div><label class="lbl">المخرج (اختياري)</label><select id="pb_out"><option value="">بدون مخرج</option>' + outOptions() + '</select></div></div>' +
       '<div class="grid2"><div><label class="lbl">طريقة النشر</label><select id="pb_mode"><option value="upload">رفع للمراجعة (upload)</option><option value="direct">نشر مباشر (direct)</option></select></div></div>' +
       '<div><label class="lbl">الكابشن</label><input id="pb_caption" placeholder="نص البوست"></div>' +
@@ -953,6 +953,15 @@
       var su = t.getAttribute('data-id');
       var okr = await rpc('set_member_role', { p_user: su, p_role: t.value });
       if (okr !== null) { await loadAll(); toast('الدور اتغير لـ ' + memberName(su)); }
+      return;
+    }
+    if (a === 'pbproj') {
+      var po = el('pb_out');
+      if (po) {
+        var keep = po.value;
+        po.innerHTML = '<option value="">بدون مخرج</option>' + outOptions(t.value);
+        if (Array.prototype.some.call(po.options, function (o) { return o.value === keep; })) po.value = keep;
+      }
       return;
     }
     if (a === 'newpub') {
