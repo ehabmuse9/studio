@@ -4,7 +4,7 @@ alter table public.edit_plans add column if not exists video_bytes bigint;
 
 alter table public.commands drop constraint if exists commands_kind_check;
 alter table public.commands add constraint commands_kind_check
-  check (kind in ('idea','critique','polish','stills','flow','voice','publish','audio_clean','edit_plan','assemble'));
+  check (kind in ('idea','critique','polish','stills','flow','voice','publish','audio_clean','edit_plan','assemble','transcribe'));
 
 do $do$
 declare
