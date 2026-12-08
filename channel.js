@@ -7,6 +7,16 @@
   var SB_URL = "https://pmasbjnnzkfrnqpolnzi.supabase.co";
   var SB_KEY = "sb_publishable_PdQfhO9DjlIRVieWg7I0-Q_i_L9A2a0";
   var busy = false;
+  var host = null;
+
+  /* The channel numbers are the performance view now: one tab, one source.
+     app.js mounts this into the perf tab; nothing here creates a tab of its own. */
+  function mount(containerId) {
+    host = document.getElementById(containerId);
+    if (!host) return;
+    host.innerHTML = '<div id="chanBody"><div class="empty">\u062c\u0627\u0631\u064d \u0627\u0644\u062a\u062d\u0645\u064a\u0644\u2026</div></div>';
+    load();
+  }
 
   function el(id) { return document.getElementById(id); }
   function esc(s) {
@@ -38,23 +48,6 @@
     if (!db) return null;
     var r = await db.auth.getSession();
     return (r && r.data && r.data.session) || null;
-  }
-
-  function inject() {
-    var nav = document.querySelector("nav.tabs");
-    if (nav && !nav.querySelector('button[data-tab="chan"]')) {
-      var b = document.createElement("button");
-      b.setAttribute("data-tab", "chan");
-      b.textContent = "أرقام القناة";
-      nav.appendChild(b);
-    }
-    var main = document.querySelector("main");
-    if (main && !el("tab-chan")) {
-      var s = document.createElement("section");
-      s.id = "tab-chan";
-      s.innerHTML = '<h2 class="sec">أرقام القناة</h2><div id="chanBody"><div class="empty">جارٍ التحميل…</div></div>';
-      main.appendChild(s);
-    }
   }
 
   function tile(label, value) {
@@ -126,7 +119,7 @@
   }
 
   async function load() {
-    var body = el("chanBody");
+    var body = el("chanBody") || host;
     if (!body || busy) return;
     busy = true;
     body.innerHTML = '<div class="empty">جارٍ التحميل…</div>';
@@ -176,13 +169,10 @@
   }
 
   function boot() {
-    inject();
-    document.addEventListener("click", function (e) {
-      var b = e.target.closest ? e.target.closest('button[data-tab="chan"]') : null;
-      if (b) load();
-    });
+    /* no tab of its own: the perf tab mounts it */
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
   window.chanLoad = load;
+  window.ChannelNumbers = { mount: mount, reload: load };
 })();
