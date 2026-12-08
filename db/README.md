@@ -26,3 +26,12 @@ minute, so a queued command is picked up within about a minute instead of
 waiting for the GitHub Actions cron. That cron (`worker.yml`) stays as a
 slow backup at every 5 minutes. Both sides claim jobs atomically, so a job
 can never be executed twice.
+
+## Known issue: db-migrate can hang (2026-12-08)
+
+Run #20 (commit ab657ad, db/015) sat on the step "Apply db/*.sql in name order" for over nine minutes and never finished.
+It was cancelled, and db/015 was applied through the Supabase SQL editor instead. Verified afterwards in the database:
+oauth_states, oauth_tokens, consume_oauth_state(text) and tiktok_status() all exist.
+
+Until the hang is diagnosed, do not assume a pushed migration was applied because the push happened.
+Read the db-migrate run itself, and apply the file through the SQL editor if the step is stuck.
