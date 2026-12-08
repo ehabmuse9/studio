@@ -25,6 +25,15 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-core
           ffmpeg -version | head -1
+      - name: ensure an Arabic font
+        run: |
+          mkdir -p ~/.fonts
+          for w in Regular Medium Bold Black; do
+            f=~/.fonts/NotoSansArabic-$w.ttf
+            [ -f "$f" ] || curl -sL -o "$f" "https://raw.githubusercontent.com/googlefonts/noto-fonts/main/hinted/ttf/NotoSansArabic/NotoSansArabic-$w.ttf"
+          done
+          ls -l ~/.fonts | head
+          fc-cache -f >/dev/null 2>&1 || true
       - name: cache whisper model
         uses: actions/cache@v4
         with:
