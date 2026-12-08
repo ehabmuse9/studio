@@ -22,7 +22,7 @@
     later: 'لسه مش موجود'
   };
 
-  var C = { projects: [], ideas: [], scripts: [], scenes: [], outputs: [], pubs: [], jobs: [], cmds: [], loaded: false };
+  var C = { projects: [], ideas: [], scripts: [], scenes: [], outputs: [], pubs: [], jobs: [], cmds: [], errors: [], loaded: false };
 
   function el(id) { return document.getElementById(id); }
   function esc(v) {
@@ -78,17 +78,22 @@
     return ({ queued: 'في الطابور', active: 'شغال', done: 'تم', failed: 'فشل', cancelled: 'ملغي', needs_browser: 'محتاج متصفح', awaiting_approval: 'مستني موافقة' })[s] || (s || '—');
   }
 
+  async function tryq(path) {
+    try { return await q(path); } catch (e) { C.errors.push(path + ': ' + e.message); return []; }
+  }
+
   async function load() {
     if (!token()) return false;
+    C.errors = [];
     var res = await Promise.all([
-      q('projects?select=id,title,stage,seed,updated_at,created_at&order=updated_at.desc'),
-      q('ideas?select=id,project_id,status'),
-      q('script_versions?select=id,project_id'),
-      q('scenes?select=id,project_id'),
-      q('production_outputs?select=id,project_id,label,kind,status,drive_url'),
-      q('publishing_requests?select=id,project_id,status,created_at,review_note'),
-      q('jobs?select=id,project_id,kind,status,reason,created_at&order=created_at.desc&limit=60'),
-      q('commands?select=id,project_id,kind,status,note,created_at&order=created_at.desc&limit=60')
+      tryq('projects?select=id,title,stage,seed,updated_at,created_at&order=updated_at.desc'),
+      tryq('ideas?select=id,project_id,status'),
+      tryq('script_versions?select=id,project_id'),
+      tryq('scenes?select=id,project_id'),
+      tryq('production_outputs?select=id,project_id,label,kind,status,drive_url'),
+      tryq('publishing_requests?select=id,project_id,status,created_at,review_note'),
+      tryq('jobs?select=*&order=created_at.desc&limit=60'),
+      tryq('commands?select=*&order=created_at.desc&limit=60')
     ]);
     C.projects = res[0] || []; C.ideas = res[1] || []; C.scripts = res[2] || []; C.scenes = res[3] || [];
     C.outputs = res[4] || []; C.pubs = res[5] || []; C.jobs = res[6] || []; C.cmds = res[7] || [];
@@ -138,7 +143,7 @@
     C.jobs.forEach(function (j) {
       if (j.project_id !== id) return;
       if (j.status === 'needs_browser' || j.status === 'awaiting_approval' || j.status === 'failed') {
-        out.push({ what: kindName(j.kind), state: jobStateName(j.status), why: j.reason || '', at: j.created_at });
+        out.push({ what: kindName(j.kind), state: jobStateName(j.status), why: (j.reason || j.note || j.last_error || ''), at: j.created_at });
       }
     });
     C.cmds.forEach(function (c) {
@@ -187,6 +192,10 @@
         '</div></div>';
     });
     html += '</div>';
+
+    if (C.errors.length) {
+      html += '<div class="card"><div class="note warn">مشكلة في قراءة بعض الجداول: ' + esc(C.errors.slice(0, 3).join(' | ')) + '</div></div>';
+    }
 
     var p = proj();
     if (p) {
