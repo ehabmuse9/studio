@@ -580,6 +580,7 @@
       return;
     }
     if (a === 'queue') {
+      if (!validSel()) { toast('اختار مشروع الأول — الطلب لازم يكون على مشروع'); await loadAll(); return; }
       await queueCommand(t.getAttribute('data-kind'), S.sel, kindName(t.getAttribute('data-kind')), {});
       await loadAll();
       return;
