@@ -322,6 +322,55 @@ def h_audio_clean(h, job):
             "original_kept": src_path}
 
 
+LINE_KINDS = ["still", "camera", "still", "video", "effect", "still", "sound"]
+
+
+def _plan_lines(words, segments):
+    """One row per edit decision, each anchored to the word being spoken.
+
+    The words come from the transcript engine, so a line starts where he starts
+    saying something and ends where he stops. Silence is already cut by the
+    assemble step, so words that fall inside a cut are dropped here.
+    """
+    if not words:
+        return []
+    def kept_time(t):
+        if not segments:
+            return True
+        for sg in segments:
+            if (sg.get("in") or 0) - 0.05 <= t <= (sg.get("out") or 0) + 0.05:
+                return True
+        return False
+    heard = []
+    for w in words:
+        if w.get("start") is None or w.get("end") is None:
+            continue
+        if kept_time(float(w["start"])):
+            heard.append(w)
+    groups = []
+    cur = []
+    for w in heard:
+        if cur:
+            gap = float(w["start"]) - float(cur[-1]["end"])
+            span = float(w["end"]) - float(cur[0]["start"])
+            if gap > 0.55 or span > 6.0 or len(cur) >= 9:
+                groups.append(cur)
+                cur = []
+        cur.append(w)
+    if cur:
+        groups.append(cur)
+    out = []
+    for i, grp in enumerate(groups):
+        out.append({"n": i + 1,
+                    "start": round(float(grp[0]["start"]), 3),
+                    "end": round(float(grp[-1]["end"]), 3),
+                    "kind": LINE_KINDS[i % len(LINE_KINDS)],
+                    "anchor": grp[0]["w"],
+                    "text": " ".join(x["w"] for x in grp),
+                    "words": len(grp)})
+    return out
+
+
 def h_edit_plan(h, job):
     """Build an edit plan from the real audio: where the silence is, what to cut, what to keep."""
     payload = job.get("payload") or {}
@@ -369,15 +418,17 @@ def h_edit_plan(h, job):
         "project_id": take.get("project_id"), "take_id": take_id, "status": "ready",
         "preset": preset, "total_s": round(total, 3), "speech_s": speech_s, "silence_s": silence_s,
         "cuts": cuts, "segments": segments, "transcript": take.get("transcript"),
-        "engine": "ffmpeg silencedetect at %sdB / %ss" % (p["thr"], p["stop"]),
-        "note": "no word-level timestamps; cuts are pauses only, the speech itself is untouched",
+        "lines": _plan_lines(take.get("words") or [], segments),
+        "engine": "ffmpeg silencedetect at %sdB / %ss + word timings" % (p["thr"], p["stop"]),
+        "note": "cuts are pauses only, the speech itself is untouched; every line is anchored to its word",
     }
     st, body = call("/rest/v1/edit_plans", "POST", plan, auth(h, "return=representation"))
     if st >= 300:
         raise RuntimeError("plan insert failed: %s %s" % (st, body))
     patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id, {"status": "done", "updated_at": now()})
     return {"plan_id": body[0]["id"], "total_s": round(total, 2), "speech_s": speech_s,
-            "silence_s": silence_s, "cuts": len(cuts), "segments": len(segments)}
+            "silence_s": silence_s, "cuts": len(cuts), "segments": len(segments),
+            "lines": len(plan["lines"]), "first_line": (plan["lines"] or [None])[0]}
 
 
 def h_assemble(h, job):
