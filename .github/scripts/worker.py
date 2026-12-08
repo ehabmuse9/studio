@@ -306,7 +306,7 @@ def h_audio_clean(h, job):
     with open(dst, "rb") as f:
         data = f.read()
     stem = os.path.splitext(os.path.basename(src_path))[0]
-    out_path = "%s/%s-cleaned.mp3" % (os.path.dirname(src_path), stem)
+    out_path = "%s/%s-cleaned-%s.mp3" % (os.path.dirname(src_path), stem, preset)
     up = raw_upload(h, "/storage/v1/object/voice/" + out_path, data, "audio/mpeg")
     st2, cr = raw_stat(h, "/storage/v1/object/voice/" + out_path)
     if st2 not in (200, 206):
