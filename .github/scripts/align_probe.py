@@ -64,7 +64,15 @@ bundle = torchaudio.pipelines.MMS_FA
 model = bundle.get_model().eval()
 tokenizer = bundle.get_tokenizer()
 aligner = bundle.get_aligner()
-wav, sr = torchaudio.load("/tmp/take16.wav")
+import array as _array
+import wave as _wave
+
+with _wave.open("/tmp/take16.wav", "rb") as _wf:
+    sr = _wf.getframerate()
+    _raw = _wf.readframes(_wf.getnframes())
+_pcm = _array.array("h")
+_pcm.frombytes(_raw)
+wav = torch.tensor(_pcm, dtype=torch.float32).unsqueeze(0) / 32768.0
 if sr != bundle.sample_rate:
     wav = torchaudio.functional.resample(wav, sr, bundle.sample_rate)
 if wav.shape[0] > 1:
