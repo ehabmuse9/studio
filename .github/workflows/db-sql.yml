@@ -1,0 +1,33 @@
+name: db-sql
+on:
+  workflow_dispatch:
+    inputs:
+      sql:
+        description: one SQL statement to run
+        required: true
+permissions:
+  contents: read
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run one statement
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SQL: ${{ inputs.sql }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          REF = "pmasbjnnzkfrnqpolnzi"
+          req = urllib.request.Request("https://api.supabase.com/v1/projects/" + REF + "/database/query",
+              data=json.dumps({"query": os.environ["SQL"]}).encode(),
+              headers={"Authorization": "Bearer " + os.environ["TOKEN"], "Content-Type": "application/json"},
+              method="POST")
+          try:
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  print("OK", r.read().decode()[:4000])
+          except urllib.error.HTTPError as e:
+              print("FAILED", e.code, e.read().decode()[:1000])
+              raise SystemExit(1)
+          PY
