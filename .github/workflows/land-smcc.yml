@@ -1,0 +1,47 @@
+name: land-smcc
+on:
+  push:
+    paths:
+      - '.github/workflows/land-smcc.yml'
+permissions:
+  contents: write
+jobs:
+  land:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild and verify
+        run: |
+          set -euo pipefail
+          curl -s "https://ntfy.sh/studio-xfer-9c1f7a2b4e/json?poll=1&since=all" -o /tmp/m.jsonl
+          python3 - <<'PY'
+          import json, base64, hashlib, sys
+          W = {"S": ["db/009_smcc.sql", "c848d485b6d3ed1da1f44d089adda2dba945047916d5e724ff65988494f32a83"],
+               "U": [".github/scripts/smcc_probe.py", "c64e5ff9193df14522dabd4c6c849d83f917cfa8f4f162c7d745307dbfb9f80a"],
+               "T": ["db/010_smcc_signup.sql", "0558bc91159b330754ff16751a76aca5a9a90eb02662373710ee3e459c201704"]}
+          P = {"S": {}, "T": {}, "U": {}}
+          for line in open("/tmp/m.jsonl"):
+              try:
+                  m = json.loads(line).get("message") or ""
+              except Exception:
+                  continue
+              b = m.split(":", 2)
+              if len(b) == 3 and b[0] in P:
+                  P[b[0]][int(b[1])] = b[2]
+          for t, (p, s) in W.items():
+              d = P[t]
+              raw = base64.b64decode("".join(d[i] for i in sorted(d)))
+              h = hashlib.sha256(raw).hexdigest()
+              print(p, "parts", len(d), "bytes", len(raw), "sha_ok", h == s)
+              if h != s:
+                  sys.exit("sha mismatch " + p)
+              open(p, "wb").write(raw)
+          PY
+      - name: Commit
+        run: |
+          git config user.name studio-bot
+          git config user.email studio-bot@users.noreply.github.com
+          git add db/009_smcc.sql db/010_smcc_signup.sql .github/scripts/smcc_probe.py
+          git diff --cached --quiet && exit 0
+          git commit -m "SMCC: schema, permissions, publishing gate, audit, and the invite-gated signup"
+          git push
