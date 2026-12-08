@@ -1,0 +1,58 @@
+"""ASR probe: does faster-whisper medium fit on the Actions runner, and does it
+hear his Egyptian Arabic correctly? Reads the take straight from storage.
+Prints runtime, peak memory and the transcript with word timings. Writes nothing
+to the database and touches no queue."""
+import json, os, resource, sys, time, urllib.request
+
+REF = os.environ.get("SUPABASE_PROJECT_REF", "pmasbjnnzkfrnqpolnzi")
+TOKEN = os.environ["SUPABASE_ACCESS_TOKEN"]
+TAKE = os.environ.get("TAKE_PATH", "ehab/3edcf19f-20be-40d0-a293-3f58ce9ca91b/1796732616269-project001-take.ogg")
+MODEL = os.environ.get("ASR_MODEL", "medium")
+
+def get(url, headers):
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=120) as r:
+        return r.read()
+
+def service_key():
+    raw = get("https://api.supabase.com/v1/projects/%s/api-keys?reveal=true" % REF,
+              {"Authorization": "Bearer " + TOKEN})
+    for k in json.loads(raw):
+        if "service_role" in ("%s %s" % (k.get("name") or "", k.get("type") or "")):
+            return k["api_key"]
+    raise SystemExit("no service_role key")
+
+key = service_key()
+base = "https://%s.supabase.co" % REF
+audio = get(base + "/storage/v1/object/voice/" + TAKE, {"Authorization": "Bearer " + key})
+open("/tmp/take.ogg", "wb").write(audio)
+print("downloaded bytes:", len(audio))
+
+from faster_whisper import WhisperModel
+t0 = time.time()
+model = WhisperModel(MODEL, device="cpu", compute_type="int8", download_root=os.path.expanduser("~/.cache/whisper"))
+t_load = time.time() - t0
+t1 = time.time()
+segments, info = model.transcribe("/tmp/take.ogg", language="ar", beam_size=5,
+                                  word_timestamps=True, vad_filter=False)
+segs = []
+words = []
+for s in segments:
+    segs.append({"start": round(s.start, 2), "end": round(s.end, 2), "text": s.text.strip()})
+    for w in (s.words or []):
+        words.append({"w": w.word, "s": round(w.start, 2), "e": round(w.end, 2)})
+t_run = time.time() - t1
+peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+print("MODEL", MODEL)
+print("load_seconds", round(t_load, 1))
+print("audio_seconds", round(info.duration, 2))
+print("transcribe_seconds", round(t_run, 1))
+print("realtime_factor", round(t_run / max(info.duration, 1), 2))
+print("peak_rss_mb", round(peak, 0))
+print("words", len(words))
+print("---TRANSCRIPT---")
+print(" ".join(s["text"] for s in segs))
+print("---SEGMENTS---")
+print(json.dumps(segs, ensure_ascii=False, indent=1))
+print("---WORDS---")
+print(json.dumps(words, ensure_ascii=False))
