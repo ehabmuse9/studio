@@ -595,6 +595,7 @@
       html += '<div class="empty">مفيش خطة على المشروع ده لسه. بتتعمل من تبويب الصوت، وبتظهر هنا زي ما هي.</div>';
     } else {
       html += '<div class="mini" style="margin-bottom:6px">' + esc(plan.engine || '') + ' · الطول ' + Number(plan.total_s || 0).toFixed(1) + ' ث</div>';
+      if (!(S.styles || []).length && !stylesState.tried) { loadStyles().then(function () { rProd(); }); }
       var rchk = rhythmCheck(plan);
       html += '<div class="chips" style="margin-bottom:6px">' +
         (rchk.missing ? '<span class="chip">الإيقاع مش متسجل في الستايل</span>' : (rchk.ok ? '<span class="chip st">الإيقاع: متوافق</span>' : '<span class="chip">الإيقاع: ' + rchk.bad.length + ' مخالفة</span>')) +
