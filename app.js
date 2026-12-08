@@ -123,9 +123,10 @@
     S.loadedAt = new Date();
     var bad = S.errors.length;
     setDot(bad === 0);
-    if (!S.sel && S.projects.length) S.sel = S.projects[0].id;
-    if (S.sel && !S.projects.some(function (p) { return p.id === S.sel; })) {
-      S.sel = S.projects.length ? S.projects[0].id : null;
+    if (S.sel && !projById(S.sel)) { S.sel = null; forgetSel(); }
+    if (!S.sel) {
+      var remembered = storedSel();
+      if (remembered && projById(remembered)) S.sel = remembered;
     }
     if (w) {
       w.textContent = bad === 0
@@ -147,7 +148,39 @@
 
   function validSel() {
     if (!S.sel) return false;
-    return S.projects.some(function (p) { return p.id === S.sel; });
+    return !!projById(S.sel);
+  }
+  function projById(id) {
+    if (!id) return null;
+    return S.projects.filter(function (p) { return p.id === id; })[0] || null;
+  }
+  function storedSel() {
+    try { return localStorage.getItem('studio.sel'); } catch (e) { return null; }
+  }
+  function rememberSel() {
+    try { if (S.sel) localStorage.setItem('studio.sel', S.sel); } catch (e) {}
+  }
+  function forgetSel() {
+    try { localStorage.removeItem('studio.sel'); } catch (e) {}
+  }
+  /* the selector in the same panel as the control he pressed is the truth */
+  function panelSelBar(t) {
+    var sec = t && t.closest ? t.closest('section') : null;
+    var s = sec ? sec.querySelector('select[data-act="selproj"]') : null;
+    return s ? s.value : null;
+  }
+  /* every write calls this first: bind to the shown project, then re-assert it exists */
+  async function targetProject(t) {
+    var shown = panelSelBar(t);
+    if (shown && shown !== S.sel) { S.sel = shown; rememberSel(); }
+    if (!validSel()) { toast('اختار مشروع الأول'); await loadAll(); return null; }
+    var res = await db.from('projects').select('id,title').eq('id', S.sel).maybeSingle();
+    if (res.error || !res.data) {
+      S.sel = null; forgetSel(); await loadAll();
+      toast('المشروع ده مش موجود — اختار مشروع تاني');
+      return null;
+    }
+    return res.data;
   }
   /* ---------------- writes ---------------- */
   async function insert(table, row) {
@@ -511,6 +544,12 @@
   var RENDER = { dash: rDash, pipe: rPipe, ideas: rIdeas, scripts: rScripts, board: rBoard,
     prod: rProd, lib: rLib, memory: rMemory, perf: rPerf, arch: rArch };
 
+  function syncSelBars() {
+    Array.prototype.forEach.call(document.querySelectorAll('select[data-act="selproj"]'), function (s) {
+      if ((s.value || '') !== (S.sel || '')) s.value = S.sel || '';
+    });
+  }
+
   function renderAll() {
     Object.keys(RENDER).forEach(function (k) {
       try { RENDER[k](); } catch (e) {
@@ -519,6 +558,7 @@
         if (box) box.innerHTML = '<div class="card"><div class="empty">حصل خطأ في العرض</div></div>';
       }
     });
+    syncSelBars();
   }
 
   /* ---------------- events ---------------- */
@@ -531,7 +571,7 @@
       toast(r.error ? ('فشل: ' + r.error.message) : ('الاتصال شغال · ' + (Date.now() - t0) + 'ms'));
       return;
     }
-    if (a === 'selproj') { S.sel = t.value; renderAll(); return; }
+    if (a === 'selproj') { S.sel = t.value || null; rememberSel(); renderAll(); return; }
     if (a === 'libcat') { S.libCat = t.getAttribute('data-cat'); rLib(); return; }
     if (a === 'newproj') {
       var title = (el('np_title').value || '').trim();
@@ -562,31 +602,40 @@
       var prow = await insert('projects', { title: (idea.title || idea.seed || '').slice(0, 90), seed: idea.seed, stage: 'backlog', win: 'mobile' });
       if (prow && prow.id) {
         await update('ideas', id, { status: 'used', project_id: prow.id });
-        S.sel = prow.id;
+        S.sel = prow.id; rememberSel();
         await loadAll(); toast('اتعمل مشروع من الفكرة');
       }
       return;
     }
     if (a === 'addscript') {
-      if (!validSel()) { toast('المشروع ده مش موجود — اختار مشروع تاني'); await loadAll(); return; }
+      var tp = await targetProject(t); if (!tp) return;
       var vs = S.scripts.filter(function (v) { return v.project_id === S.sel; });
       var next = vs.reduce(function (m, v) { return Math.max(m, n(v.version)); }, 0) + 1;
       var hook = (el('sc_hook').value || '').trim(), body = (el('sc_body').value || '').trim(), cta = (el('sc_cta').value || '').trim();
-      var vrow = await insert('script_versions', { project_id: S.sel, version: next, hook: hook, body: body, cta: cta, source: 'manual' });
-      if (vrow) {
-        await update('projects', S.sel, { script_hook: hook, script_body: body, script_cta: cta });
-        await loadAll(); toast('نسخة ' + next + ' اتحفظت');
+      var target = S.sel;
+      var vrow = await insert('script_versions', { project_id: target, version: next, hook: hook, body: body, cta: cta, source: 'manual' });
+      if (!vrow) return;
+      if (vrow.project_id !== target) {
+        toast('الكتابة اترفضت — المشروع اتغير قبل الحفظ');
+        await loadAll(); return;
       }
+      var upd = await db.from('projects').update({ script_hook: hook, script_body: body, script_cta: cta })
+        .eq('id', target).select('id');
+      if (upd.error || !upd.data || upd.data.length !== 1 || upd.data[0].id !== target) {
+        fail('update projects', upd.error || { message: 'target mismatch' });
+        await loadAll(); return;
+      }
+      await loadAll(); toast('نسخة ' + next + ' اتحفظت على «' + tp.title + '»');
       return;
     }
     if (a === 'queue') {
-      if (!validSel()) { toast('اختار مشروع الأول — الطلب لازم يكون على مشروع'); await loadAll(); return; }
+      var tq = await targetProject(t); if (!tq) return;
       await queueCommand(t.getAttribute('data-kind'), S.sel, kindName(t.getAttribute('data-kind')), {});
       await loadAll();
       return;
     }
     if (a === 'addscene') {
-      if (!validSel()) { toast('المشروع ده مش موجود — اختار مشروع تاني'); await loadAll(); return; }
+      var ts = await targetProject(t); if (!ts) return;
       var ords = S.scenes.filter(function (s) { return s.project_id === S.sel; }).map(function (s) { return n(s.ord); });
       var ord = ords.length ? Math.max.apply(null, ords) + 1 : 1;
       var srow = await insert('scenes', {
@@ -596,12 +645,12 @@
         prompt: (el('sb_prompt').value || '').trim() || null,
         seconds: el('sb_sec').value ? Number(el('sb_sec').value) : null
       });
-      if (srow) { await loadAll(); toast('المشهد اتضاف'); }
+      if (srow) { await loadAll(); toast('المشهد اتضاف على «' + ts.title + '»'); }
       return;
     }
     if (a === 'delscene') { if (await remove('scenes', id)) await loadAll(); return; }
     if (a === 'addoutput') {
-      if (!validSel()) { toast('المشروع ده مش موجود — اختار مشروع تاني'); await loadAll(); return; }
+      var to = await targetProject(t); if (!to) return;
       var label = (el('po_label').value || '').trim();
       if (!label) { toast('اكتب اسم المخرج'); return; }
       var raw = (el('po_url').value || '').trim();
@@ -611,7 +660,7 @@
         project_id: S.sel, label: label, kind: el('po_kind').value,
         status: el('po_status').value, drive_url: url || null
       });
-      if (orow) { await loadAll(); toast('المخرج اتحفظ'); }
+      if (orow) { await loadAll(); toast('المخرج اتحفظ على «' + to.title + '»'); }
       return;
     }
     if (a === 'addmemory') {
@@ -627,7 +676,7 @@
     }
     if (a === 'delmemory') { if (await remove('creative_memory', id)) await loadAll(); return; }
     if (a === 'addperf') {
-      if (!validSel()) { toast('المشروع ده مش موجود — اختار مشروع تاني'); await loadAll(); return; }
+      var tf = await targetProject(t); if (!tf) return;
       var prow2 = await insert('performance_entries', {
         project_id: S.sel,
         views: el('pf_views').value ? parseInt(el('pf_views').value, 10) : null,
@@ -636,7 +685,7 @@
         saves: el('pf_saves').value ? parseInt(el('pf_saves').value, 10) : null,
         notes: (el('pf_notes').value || '').trim() || null
       });
-      if (prow2) { await loadAll(); toast('القراءة اتحفظت'); }
+      if (prow2) { await loadAll(); toast('القراءة اتحفظت على «' + tf.title + '»'); }
       return;
     }
     if (a === 'delproj') {
