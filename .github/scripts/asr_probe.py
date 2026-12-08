@@ -56,3 +56,22 @@ print("---SEGMENTS---")
 print(json.dumps(segs, ensure_ascii=False, indent=1))
 print("---WORDS---")
 print(json.dumps(words, ensure_ascii=False))
+
+# Also publish the numbers and the transcript as a job summary, so they can be
+# read without downloading logs.
+summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+if summary_path:
+    with open(summary_path, "a", encoding="utf-8") as fh:
+        fh.write("## ASR probe\n\n")
+        fh.write("| metric | value |\n|---|---|\n")
+        fh.write("| model | %s |\n" % MODEL)
+        fh.write("| audio seconds | %.2f |\n" % info.duration)
+        fh.write("| load seconds | %.1f |\n" % t_load)
+        fh.write("| transcribe seconds | %.1f |\n" % t_run)
+        fh.write("| realtime factor | %.2f |\n" % (t_run / max(info.duration, 1)))
+        fh.write("| peak rss mb | %.0f |\n" % peak)
+        fh.write("| words | %d |\n\n" % len(words))
+        fh.write("### Transcript\n\n")
+        fh.write(" ".join(x["text"] for x in segs) + "\n\n")
+        fh.write("### Words\n\n")
+        fh.write(" ".join(w["w"].strip() for w in words) + "\n")
