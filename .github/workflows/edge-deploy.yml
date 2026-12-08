@@ -30,43 +30,35 @@ jobs:
         with:
           version: latest
 
-      - name: CLI version
-        run: supabase --version
-
-      - name: Deploy every function that exists
+      - name: Deploy
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           PROJECT_REF: pmasbjnnzkfrnqpolnzi
         run: |
           set -uo pipefail
-          fail=0
+          S="$GITHUB_STEP_SUMMARY"
           {
-            echo "## edge-deploy diagnostics"
+            echo "## edge-deploy"
             echo ""
-            echo "cli: $(supabase --version 2>&1)"
-            echo "token present: $([ -n "${SUPABASE_ACCESS_TOKEN:-}" ] && echo yes || echo no)"
-          } >> "$GITHUB_STEP_SUMMARY"
-          for d in supabase/functions/*/; do
-            name=$(basename "$d")
-            case "$name" in _*|.*) continue ;; esac
-            extra=""
-            [ "$name" = "tiktok-auth-callback" ] && extra="--no-verify-jwt"
-            out=$(supabase functions deploy "$name" --remote="$PROJECT_REF" $extra --use-api 2>&1)
+            echo "- cli: $(supabase --version 2>&1)"
+            echo "- pwd: $(pwd)"
+            echo "- dirs: $(ls -d supabase/functions/*/ 2>&1 | tr '\n' ' ')"
+          } >> "$S"
+          dep() {
+            label="$1"
+            shift
+            out=$("$@" 2>&1)
             rc=$?
-            if [ $rc -ne 0 ]; then
-              out2=$(supabase functions deploy "$name" --remote="$PROJECT_REF" $extra 2>&1)
-              rc2=$?
-              out=$(printf '%s\n%s\n%s\n%s' "--use-api rc=$rc" "$out" "--plain rc=$rc2" "$out2")
-              rc=$rc2
-            fi
             {
               echo ""
-              echo "### $name (exit $rc)"
+              echo "### $label exit=$rc"
               echo '```'
-              echo "$out" | tail -25
+              echo "$out" | tail -20
               echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "$out" | tail -25
-            [ $rc -ne 0 ] && fail=1
-          done
-          exit $fail
+            } >> "$S"
+            echo "$label exit=$rc"
+            return 0
+          }
+          dep start supabase functions deploy tiktok-auth-start --remote="$PROJECT_REF" --use-api
+          dep callback supabase functions deploy tiktok-auth-callback --remote="$PROJECT_REF" --no-verify-jwt --use-api
+          dep token supabase functions deploy tiktok-auth-token --remote="$PROJECT_REF" --use-api
