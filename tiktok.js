@@ -138,10 +138,63 @@
     b.textContent = old;
   }
 
+  // In-page Arabic confirm, built to match the card: same palette, same .btn
+  // styles, no browser dialog. Resolves true only when he taps the red button.
+  function ttConfirm() {
+    return new Promise(function (resolve) {
+      var wrap = document.createElement("div");
+      wrap.setAttribute("role", "dialog");
+      wrap.setAttribute("aria-modal", "true");
+      wrap.setAttribute("aria-labelledby", "ttConfirmTitle");
+      wrap.setAttribute("dir", "rtl");
+      wrap.style.cssText = "position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(4,7,10,.72);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)";
+      var box = document.createElement("div");
+      box.style.cssText = "width:100%;max-width:360px;background:var(--card,#111823);border:1px solid var(--line,#1e2836);border-radius:16px;padding:18px 16px 14px;box-shadow:0 18px 50px rgba(0,0,0,.55)";
+      var h = document.createElement("div");
+      h.id = "ttConfirmTitle";
+      h.textContent = "تفصل حساب تيك توك؟";
+      h.style.cssText = "font-size:15px;font-weight:700;color:var(--txt,#e8eef7);margin-bottom:6px";
+      var p = document.createElement("div");
+      p.textContent = "الربط هيتشال من السيرفر، وهتحتاج توافق من تيك توك تاني لو حبيت تربط من جديد.";
+      p.style.cssText = "font-size:13px;line-height:1.7;color:var(--dim,#8fa3bb);margin-bottom:14px";
+      var row = document.createElement("div");
+      row.style.cssText = "display:flex;gap:10px";
+      var cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "btn";
+      cancel.textContent = "إلغاء";
+      cancel.style.cssText = "flex:1;padding:10px 12px;font-size:13px";
+      var go = document.createElement("button");
+      go.type = "button";
+      go.className = "btn danger";
+      go.textContent = "أيوه، افصل";
+      go.style.cssText = "flex:1;padding:10px 12px;font-size:13px";
+      function close(v) {
+        document.removeEventListener("keydown", onKey);
+        if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        resolve(v);
+      }
+      function onKey(e) { if (e.key === "Escape") close(false); }
+      cancel.addEventListener("click", function () { close(false); });
+      go.addEventListener("click", function () { close(true); });
+      wrap.addEventListener("click", function (e) { if (e.target === wrap) close(false); });
+      document.addEventListener("keydown", onKey);
+      row.appendChild(cancel);
+      row.appendChild(go);
+      box.appendChild(h);
+      box.appendChild(p);
+      box.appendChild(row);
+      wrap.appendChild(box);
+      document.body.appendChild(wrap);
+      try { cancel.focus(); } catch (e) {}
+    });
+  }
+  window.ttConfirm = ttConfirm;
+
   async function disconnect() {
     var s = await session();
     if (!s) { msg(ERR.not_signed_in); return; }
-    if (!window.confirm("تفصل حساب تيك توك؟ الربط هيتشال من السيرفر.")) return;
+    if (!(await ttConfirm())) return;
     msg("");
     var b = el("ttDisconnect");
     b.disabled = true;
