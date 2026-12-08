@@ -528,6 +528,51 @@
   }
 
   /* ---------------- 6. production ---------------- */
+  var ARSTOP = { 'في': 1, 'من': 1, 'على': 1, 'عن': 1, 'مع': 1, 'اللي': 1, 'هو': 1, 'هي': 1, 'the': 1, 'and': 1, 'for': 1, 'with': 1 };
+  function tok(x) {
+    return String(x || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').split(' ').filter(function (t) { return t.length > 2 && !ARSTOP[t]; });
+  }
+  function activeStyle() {
+    var all = S.styles || [];
+    return all.filter(function (s) { return s.is_active; })[0] || all[0] || {};
+  }
+  async function resolveVisuals(pl) {
+    var spec = activeStyle().spec || {};
+    var proj = (S.projects || []).filter(function (p) { return p.id === pl.project_id; })[0] || {};
+    var subj = tok((proj.subject || '') + ' ' + (proj.name || '') + ' ' + (proj.brief || '')).join(' ');
+    var base = spec.muse_master_prompt || '';
+    var pal = spec.palette ? Object.keys(spec.palette).map(function (k) { return k + ': ' + spec.palette[k]; }).join(' · ') : '';
+    var used = 0, gen = 0;
+    var lines = (pl.lines || []).map(function (l) {
+      var lbl = planKind(l.kind);
+      var wantVideo = /broll|cut|حرك|فيديو|متحرك/i.test(String(l.kind || '') + ' ' + String(lbl || ''));
+      var toks = tok(l.anchor).concat(tok(subj));
+      var best = null, bs = 0;
+      (S.assets || []).forEach(function (a) {
+        var hay = ' ' + tok((a.name || '') + ' ' + arr(a.tags).join(' ') + ' ' + (a.kind || '')).join(' ') + ' ';
+        var sc = 0;
+        toks.forEach(function (t) { if (hay.indexOf(' ' + t + ' ') >= 0) sc++; });
+        if (!sc) return;
+        var isVid = /video|فيديو|mov|mp4/i.test(String(a.kind || ''));
+        if (wantVideo === isVid) sc += 1;
+        if (sc > bs) { bs = sc; best = a; }
+      });
+      if (best) {
+        l.src = { by: 'library', asset_id: best.id, name: best.name, url: best.drive_url || '', score: bs };
+        used++;
+      } else {
+        l.src = { by: 'ai', status: 'prompt_ready',
+          prompt: (base ? base + ' — ' : '') + (lbl || 'لقطة') + ': «' + (l.anchor || '') + '»' + (pal ? ' | palette: ' + pal : '') };
+        gen++;
+      }
+      return l;
+    });
+    var rr = await db.from('edit_plans').update({ lines: lines }).eq('id', pl.id);
+    if (rr.error) { toast('فشل: ' + arErr(rr.error.message)); return; }
+    pl.lines = lines;
+    renderAll();
+    toast('اتظبط: ' + used + ' من المكتبة · ' + gen + ' بالستايل');
+  }
   function rProd() {
     var html = selBar();
     if (!S.projects.length) { el('tab-prod').innerHTML = html; return; }
@@ -551,13 +596,25 @@
     } else {
       html += '<div class="mini" style="margin-bottom:6px">' + esc(plan.engine || '') + ' · الطول ' + Number(plan.total_s || 0).toFixed(1) + ' ث</div>';
       (plan.lines || []).forEach(function (l) {
+        var src = '';
+        if (l.src && l.src.by === 'library') {
+          var au = safeUrl(l.src.url);
+          src = '<span class="chip st">من المكتبة · ' + esc(l.src.name || '') + '</span>' +
+            (au ? '<a class="btn sm" href="' + esc(au) + '" target="_blank" rel="noopener noreferrer">فتح ↗</a>' : '');
+        } else if (l.src && l.src.by === 'ai') {
+          src = '<span class="chip">بالستايل · برومبت جاهز</span>' +
+            '<button class="btn sm" data-act="copypr" data-id="' + esc(plan.id) + '" data-n="' + esc(l.n) + '">انسخ البرومبت</button>';
+        } else {
+          src = '<span class="chip">من غير فيجوال</span>';
+        }
         html += '<div class="row" style="align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px">' +
           '<span class="chip">' + esc(mmss1(l.start)) + ' → ' + esc(mmss1(l.end)) + '</span>' +
           '<span class="chip">' + esc(planKind(l.kind)) + '</span>' +
-          '<span class="mini">«' + esc(l.anchor) + '»</span>' +
+          '<span class="mini">«' + esc(l.anchor) + '»</span>' + src +
           '<button class="btn sm" data-act="delline" data-id="' + esc(plan.id) + '" data-n="' + esc(l.n) + '">امسح</button>' +
           '</div>';
       });
+      html += '<div class="row" style="margin-top:8px"><button class="btn sm" data-act="resolvevis" data-id="' + esc(plan.id) + '">جهّز الفيجوالز للسطور</button></div>';
     }
     html += '<div class="note">الخطة محفوظة على المشروع نفسه، والصوت والإنتاج بيقروا نفس السطر — مفيش نسخة تانية.</div></div>';
     html += '<h2 class="sec">المخرجات <span class="mini">· ' + outs.length + '</span></h2><div class="card list">';
@@ -943,7 +1000,30 @@
     });
   }
 
+  function journey() {
+    var box = el('journey'); if (!box) return;
+    var pid = S.sel;
+    var takes = (S.takes || []).filter(function (t) { return t.project_id === pid; });
+    var plans = (S.plans || []).filter(function (p) { return p.project_id === pid; })
+      .sort(function (a, b) { return String(b.created_at || '').localeCompare(String(a.created_at || '')); });
+    var plan = plans[0];
+    var lines = (plan && plan.lines) || [];
+    var ready = lines.filter(function (l) { return l.src && l.src.by; }).length;
+    var outs = (S.outputs || []).filter(function (o) { return o.project_id === pid; });
+    var st = [
+      { k: 'صوت', n: takes.length ? takes.length + ' تيك' : 'ناقص', ok: takes.length > 0, tab: 'voice' },
+      { k: 'خطة', n: lines.length ? lines.length + ' سطر' : 'ناقصة', ok: lines.length > 0, tab: 'prod' },
+      { k: 'فيجوالز', n: ready ? ready + '/' + lines.length : 'لسه', ok: lines.length > 0 && ready === lines.length, tab: 'prod' },
+      { k: 'تركيب', n: 'لسه', ok: false, tab: 'prod' },
+      { k: 'تسليم', n: outs.length ? outs.length + ' مخرج' : 'لسه', ok: outs.length > 0, tab: 'prod' }
+    ];
+    var next = st.filter(function (x) { return !x.ok; })[0];
+    box.innerHTML = '<div class="card" style="padding:8px 10px;margin-bottom:8px"><div class="chips" style="margin:0">' +
+      st.map(function (x) { return '<span class="chip' + (x.ok ? ' st' : '') + '" data-act="jump" data-jt="' + esc(x.tab) + '">' + esc(x.k) + ' · ' + esc(x.n) + '</span>'; }).join('') +
+      '</div><div class="mini" style="margin-top:6px">' + (next ? ('الخطوة الجاية: ' + esc(next.k)) : 'كله تمام') + '</div></div>';
+  }
   function renderAll() {
+    journey();
     Object.keys(RENDER).forEach(function (k) {
       try { RENDER[k](); } catch (e) {
         S.errors.push('render ' + k + ': ' + ((e && e.message) || e));
@@ -965,6 +1045,26 @@
       return;
     }
     if (a === 'selproj') { S.sel = t.value || null; rememberSel(); renderAll(); return; }
+    if (a === 'jump') {
+      var jt = t.getAttribute('data-jt');
+      var jb = document.querySelector('nav.tabs button[data-tab="' + jt + '"]');
+      if (jb) jb.click();
+      return;
+    }
+    if (a === 'resolvevis') {
+      var rp = (S.plans || []).filter(function (x) { return x.id === id; })[0];
+      if (rp) await resolveVisuals(rp);
+      return;
+    }
+    if (a === 'copypr') {
+      var cp = (S.plans || []).filter(function (x) { return x.id === id; })[0];
+      var cn = Number(t.getAttribute('data-n'));
+      var cl = cp && (cp.lines || []).filter(function (l) { return Number(l.n) === cn; })[0];
+      if (!cl || !cl.src || !cl.src.prompt) return;
+      try { await navigator.clipboard.writeText(cl.src.prompt); toast('البرومبت اتنسخ'); }
+      catch (e) { toast('انسخه من هنا: ' + cl.src.prompt); }
+      return;
+    }
     if (a === 'delline') {
       var pl = (S.plans || []).filter(function (x) { return x.id === id; })[0];
       if (!pl) return;
