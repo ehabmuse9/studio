@@ -1,7 +1,7 @@
 // tiktok-auth-token
 // Signed-in user only, plus one scheduler path guarded by a shared secret whose
 // SHA-256 lives in public.app_secrets (the secret itself is in Vault).
-// actions: status | refresh | me | probe | disconnect
+// actions: status | refresh | me | probe | dryrun_refresh | disconnect
 //
 // Refresh rotates the refresh token. TikTok invalidates the previous refresh
 // token as soon as a new one is issued, so every write is a compare-and-swap on
@@ -49,13 +49,14 @@ function isoIn(seconds) {
   return new Date(Date.now() + Number(seconds) * 1000).toISOString();
 }
 
-async function doRefresh(admin, row, clientKey, clientSecret) {
-  const sent = row.refresh_token;
+// One place for the TikTok refresh call and its error mapping, so the probe
+// action and the real refresh can never drift apart.
+async function tiktokRefresh(refreshToken, clientKey, clientSecret) {
   const form = new URLSearchParams();
   form.set("client_key", clientKey);
   form.set("client_secret", clientSecret);
   form.set("grant_type", "refresh_token");
-  form.set("refresh_token", sent);
+  form.set("refresh_token", refreshToken);
 
   const r = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
     method: "POST",
@@ -78,6 +79,14 @@ async function doRefresh(admin, row, clientKey, clientSecret) {
       log_id: tok.log_id || null,
     };
   }
+  return { ok: true, tok: tok };
+}
+
+async function doRefresh(admin, row, clientKey, clientSecret) {
+  const sent = row.refresh_token;
+  const first = await tiktokRefresh(sent, clientKey, clientSecret);
+  if (!first.ok) return first;
+  const tok = first.tok;
   const patch = {
     access_token: tok.access_token,
     refresh_token: tok.refresh_token || sent,
@@ -248,6 +257,19 @@ Deno.serve(async (req) => {
       return json({ error: out.error, detail: out.detail, log_id: out.log_id }, 400);
     }
     return json(out);
+  }
+
+  // Read-only probe: proves the rejection path without touching the stored row.
+  // It refuses anything long enough to be a real refresh token, so it cannot
+  // rotate a live credential by accident.
+  if (action === "dryrun_refresh") {
+    const probe = String(body.refresh_token || "");
+    if (probe.length < 1 || probe.length > 40) {
+      return json({ error: "probe_token_only", detail: "dryrun_refresh only accepts a short deliberately-invalid token" }, 400);
+    }
+    const out = await tiktokRefresh(probe, clientKey, clientSecret);
+    if (out.ok) return json({ dryrun: true, unexpected: "TikTok accepted the probe token" });
+    return json({ dryrun: true, error: out.error, tiktok_error: out.tiktok_error, detail: out.detail, log_id: out.log_id }, 400);
   }
 
   if (action === "disconnect") {
