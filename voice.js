@@ -83,6 +83,10 @@
     return String(n || 'take').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60);
   }
 
+  function kindName(k) {
+    return ({ still: 'لقطة ثابتة', camera: 'حركة كاميرا', video: 'فيديو', effect: 'تأثير',
+      sound: 'صوت/موسيقى', caption: 'كابشن' })[k] || (k || '—');
+  }
   function planHtml(t) {
     var pl = (V.plans || []).filter(function (x) { return x.take_id === t.id; })[0];
     if (!pl) {
@@ -95,12 +99,22 @@
     var segs = (pl.segments || []).map(function (x, i) {
       return 'مقطع ' + (i + 1) + ': ' + mmss1(x["in"]) + ' → ' + mmss1(x.out) + ' (' + Number(x.dur).toFixed(1) + ' ث)';
     }).join(' · ');
+    var lines = Array.isArray(pl.lines) ? pl.lines : [];
+    var rows = lines.map(function (l) {
+      return '<div class="row" style="margin-top:6px;align-items:center;gap:6px;flex-wrap:wrap">' +
+        '<span class="chip">' + esc(mmss1(l.start)) + ' → ' + esc(mmss1(l.end)) + '</span>' +
+        '<span class="chip">' + esc(kindName(l.kind)) + '</span>' +
+        '<span class="mini">«' + esc(l.anchor) + '»</span>' +
+        '<button class="btn sm" data-vs="delline" data-plan="' + esc(pl.id) + '" data-n="' + esc(l.n) + '">امسح</button>' +
+        '</div>';
+    }).join('');
     return '<div class="note" style="margin-top:8px"><b>خطة المونتاج</b> · ' + esc(pl.engine || '') +
       '<div style="margin-top:6px">الطول ' + Number(pl.total_s).toFixed(1) + ' ث · كلام ' + Number(pl.speech_s).toFixed(1) +
       ' ث · سكتات ' + Number(pl.silence_s).toFixed(1) + ' ث</div>' +
-      '<div style="margin-top:4px">' + esc(segs || '—') + '</div>' +
-      '<div style="margin-top:4px">' + esc(cuts || 'مفيش قص') + '</div>' +
-      (pl.note ? '<div class="mini" style="margin-top:4px">' + esc(pl.note) + '</div>' : '') +
+      (lines.length
+        ? '<div style="margin-top:8px"><b>خطة اللقطات</b> <span class="mini">· ' + lines.length + ' سطر · كل سطر مربوط بالكلمة اللي بتتقال فيه</span></div>' + rows
+        : '<div style="margin-top:4px">' + esc(segs || '—') + '</div><div style="margin-top:4px">' + esc(cuts || 'مفيش قص') + '</div>') +
+      (pl.note ? '<div class="mini" style="margin-top:6px">' + esc(pl.note) + '</div>' : '') +
       '</div>';
   }
   function mmss1(v) {
@@ -355,6 +369,25 @@
       }).then(function () { render(); }).catch(function (err) {
         t.disabled = false;
         toast('مش قادر أطلب الخطة: ' + String(err.message || err).slice(0, 120), true);
+      });
+      return;
+    }
+    if (t.getAttribute('data-vs') === 'delline') {
+      var planId = t.getAttribute('data-plan');
+      var n = Number(t.getAttribute('data-n'));
+      var pl = (V.plans || []).filter(function (x) { return x.id === planId; })[0];
+      if (!pl) return;
+      t.disabled = true;
+      var left = (pl.lines || []).filter(function (l) { return Number(l.n) !== n; });
+      rest('edit_plans?id=eq.' + encodeURIComponent(planId), {
+        method: 'PATCH', headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({ lines: left, updated_at: new Date().toISOString() })
+      }).then(function () {
+        toast('اتمسح السطر ' + n + '. الباقي ' + left.length + ' سطر.');
+        return load();
+      }).then(function () { render(); }).catch(function (err) {
+        t.disabled = false;
+        toast('مش قادر أمسح السطر: ' + String(err.message || err).slice(0, 120), true);
       });
       return;
     }
