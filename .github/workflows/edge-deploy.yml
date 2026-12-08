@@ -40,20 +40,36 @@ jobs:
         run: |
           set -uo pipefail
           fail=0
+          {
+            echo "## edge-deploy diagnostics"
+            echo ""
+            echo "cli: $(supabase --version 2>&1)"
+            echo "token present: $([ -n "${SUPABASE_ACCESS_TOKEN:-}" ] && echo yes || echo no)"
+          } >> "$GITHUB_STEP_SUMMARY"
           for d in supabase/functions/*/; do
             name=$(basename "$d")
             case "$name" in _*|.*) continue ;; esac
             extra=""
             [ "$name" = "tiktok-auth-callback" ] && extra="--no-verify-jwt"
-            echo "::group::deploy $name"
-            if supabase functions deploy "$name" --remote="$PROJECT_REF" $extra --use-api; then
-              echo "deployed $name (management api)"
-            elif supabase functions deploy "$name" --remote="$PROJECT_REF" $extra; then
-              echo "deployed $name (local bundle)"
-            else
-              echo "FAILED $name"
-              fail=1
+            out=$(supabase functions deploy "$name" --remote="$PROJECT_REF" $extra --use-api 2>&1)
+            rc=$?
+            if [ $rc -ne 0 ]; then
+              out2=$(supabase functions deploy "$name" --remote="$PROJECT_REF" $extra 2>&1)
+              rc2=$?
+              out="--use-api rc=$rc
+$out
+--plain rc=$rc2
+$out2"
+              rc=$rc2
             fi
-            echo "::endgroup::"
+            {
+              echo ""
+              echo "### $name (exit $rc)"
+              echo '```'
+              echo "$out" | tail -25
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "$out" | tail -25
+            [ $rc -ne 0 ] && fail=1
           done
           exit $fail
