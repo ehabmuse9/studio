@@ -198,13 +198,15 @@
           '<select id="vs_preset_' + esc(t.id) + '"><option value="natural">طبيعي</option><option value="normal" selected>عادي</option><option value="tight">مضغوط</option></select>' +
           '<button class="btn" data-vs="clean" data-id="' + esc(t.id) + '">نضّف</button>' +
           '</div>' +
-          (t.cleaned_path ? '<div class="note" style="margin-top:8px">النسخة المنضفة: ' + esc(mmss((t.cleaned_duration_ms || 0) / 1000)) + ' · ' + esc(bytesTxt(t.cleaned_bytes)) + '</div>' : '') +
+          (t.cleaned_path ? '<div class="note" style="margin-top:8px">النسخة المنضفة (' + esc(presetName(t.preset)) + '): ' + esc(mmss((t.cleaned_duration_ms || 0) / 1000)) + ' · ' + esc(bytesTxt(t.cleaned_bytes)) +
+            ' · اتشال ' + esc(((t.duration_ms || 0) - (t.cleaned_duration_ms || 0)) > 0 ? (((t.duration_ms || 0) - (t.cleaned_duration_ms || 0)) / 1000).toFixed(1) + ' ثانية سكتة' : 'مفيش سكتة طويلة') + '</div>' +
+            '<div id="vs_clean_player_' + esc(t.id) + '" style="margin-top:8px"><button class="btn sm" data-vs="playclean" data-id="' + esc(t.id) + '">شغّل النسخة المنضفة</button></div>' : '') +
           (t.error ? '<div class="note warn" style="margin-top:8px">' + esc(String(t.error).slice(0, 200)) + '</div>' : '') +
           '</div>';
       });
     }
 
-    html += '<div class="card"><div class="note">التنضيف بيشيل الضوضاء ويظبط المستوى ويقص السكتات الطويلة بس، والكلام مش بيتقص. لحد ما خط التنضيف يتوصل، زرار «نضّف» بيقول لك إنه لسه مش شغال بدل ما يوهمك.</div></div>';
+    html += '<div class="card"><div class="note">التنضيف بيشيل الضوضاء ويظبط المستوى ويقص السكتات الطويلة بس، والكلام مش بيتقص. «طبيعي» بيسيب وقفة أطول، و«مضغوط» بيقص أكتر. الأصل بيتحفظ دايمًا والمنضف بيتحفظ في ملف تاني. التنفيذ بيحصل في الـworker كل 5 دقايق، فالحالة بتتغير لوحدها بعد شوية.</div></div>';
 
     box.innerHTML = html;
   }
@@ -229,6 +231,18 @@
     var id = t.getAttribute('data-id');
     var take = V.takes.filter(function (x) { return x.id === id; })[0];
     if (!take) return;
+    if (t.getAttribute('data-vs') === 'playclean') {
+      if (!take.cleaned_path) return;
+      t.disabled = true;
+      signedUrl(take.cleaned_path).then(function (u) {
+        var box = el('vs_clean_player_' + id);
+        if (box) box.innerHTML = '<audio controls autoplay style="width:100%" src="' + esc(u) + '"></audio>';
+      }).catch(function (err) {
+        t.disabled = false;
+        toast('مش قادر أفتح الملف: ' + String(err.message || err).slice(0, 120), true);
+      });
+      return;
+    }
     if (t.getAttribute('data-vs') === 'play') {
       t.disabled = true;
       signedUrl(take.storage_path).then(function (u) {
@@ -241,7 +255,31 @@
       return;
     }
     if (t.getAttribute('data-vs') === 'clean') {
-      toast('خط التنضيف لسه مش متوصل. مش هقول لك إنه شغال وهو مش شغال.', true);
+      var presetEl = el('vs_preset_' + id);
+      var preset = presetEl ? presetEl.value : 'normal';
+      t.disabled = true;
+      rest('commands', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          kind: 'audio_clean',
+          project_id: take.project_id,
+          label: 'تنضيف ' + (take.original_name || 'تسجيل') + ' · ' + presetName(preset),
+          payload: { take_id: id, preset: preset },
+          status: 'queued'
+        })
+      }).then(function () {
+        return rest('voice_takes?id=eq.' + encodeURIComponent(id), {
+          method: 'PATCH', headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify({ status: 'cleaning' })
+        });
+      }).then(function () {
+        toast('الأمر اتحفظ في الطابور. التنفيذ بيحصل في الدورة الجاية (كل 5 دقايق).');
+        return load();
+      }).then(function () { render(); }).catch(function (err) {
+        t.disabled = false;
+        toast('فشل الطلب: ' + String(err.message || err).slice(0, 140), true);
+      });
     }
   });
 
