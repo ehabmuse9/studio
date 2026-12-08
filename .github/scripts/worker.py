@@ -432,7 +432,13 @@ def h_edit_plan(h, job):
 
 
 def h_assemble(h, job):
-    """Cut the silence out of the raw take and render a vertical MP4. Free: ffmpeg only."""
+    """Render the plan: one visual per shot, his speech at the aligned word times.
+
+    mode=plan (default) walks the plan's shots in order, fetches each shot's asset and
+    holds it for the shot's length. A shot without a real asset stops the render and
+    says which shot it was: a black frame in a finished video is worse than no video.
+    mode=audio_only keeps the older silence-cut waveform render, on purpose.
+    """
     payload = job.get("payload") or {}
     take_id = payload.get("take_id")
     if not take_id:
@@ -448,6 +454,7 @@ def h_assemble(h, job):
     segs = plan.get("segments") or []
     if not segs:
         raise ValueError("plan %s has no segments" % plan["id"])
+    mode = payload.get("mode") or "plan"
     work = tempfile.mkdtemp(prefix="assemble-")
     ext = os.path.splitext(take["storage_path"])[1] or ".bin"
     src = os.path.join(work, "original" + ext)
@@ -462,15 +469,81 @@ def h_assemble(h, job):
                     "-filter_complex", graph, "-map", "[out]", "-c:a", "aac", "-b:a", "160k", cut],
                    capture_output=True, text=True, check=True)
     cut_s = probe_seconds(cut)
+
+    if mode == "audio_only":
+        out = os.path.join(work, "final.mp4")
+        vg = ("[0:a]showwaves=s=1080x420:mode=cline:rate=25:colors=0x17c3a2[w];"
+              "color=c=0x0a0e13:s=1080x1920:r=25[bg];"
+              "[bg][w]overlay=0:750:shortest=1,format=yuv420p[v]")
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", cut,
+                        "-filter_complex", vg, "-map", "[v]", "-map", "0:a",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                        "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out],
+                       capture_output=True, text=True, check=True)
+        return _assemble_finish(h, take, plan, take_id, out, cut_s, shots=0)
+
+    shots = plan.get("shots") or []
+    if not shots:
+        raise RuntimeError("plan %s has no shots: open the plan in the studio and press the visual button first" % plan["id"])
+    lines = {}
+    for l in (plan.get("lines") or []):
+        lines[int(l["n"])] = l
+    ready, missing = [], []
+    for sh in shots:
+        first = int((sh.get("lines") or [0])[0])
+        ln = lines.get(first) or {}
+        s = ln.get("src") or {}
+        if s.get("by") != "library" or not s.get("asset_id"):
+            why = "marked for generation, no asset yet" if s.get("by") == "ai" else "no visual chosen"
+            missing.append("shot %s (line %s): %s" % (sh.get("n"), first, why))
+        else:
+            ready.append((sh, s["asset_id"], first))
+    if missing:
+        raise RuntimeError("assembly stopped, %d of %d shots have no asset: %s"
+                           % (len(missing), len(shots), "; ".join(missing[:8])))
+    ids = ",".join('"%s"' % a for _, a, _ in ready)
+    arows = rows(h, "/rest/v1/assets?select=id,name,storage_path,drive_url,kind&id=in.(%s)" % ids)
+    byid = dict((a["id"], a) for a in arows)
+    bad = []
+    for sh, aid, first in ready:
+        a = byid.get(aid) or {}
+        if not a.get("storage_path"):
+            bad.append("shot %s (line %s): %s lives only in Drive, the worker cannot read it"
+                       % (sh.get("n"), first, (a.get("name") or aid)))
+    if bad:
+        raise RuntimeError("assembly stopped, %d shot(s) cannot be fetched: %s"
+                           % (len(bad), "; ".join(bad[:8])))
+    bucket = payload.get("bucket") or os.environ.get("ASSET_BUCKET") or "media"
+    args, filters, labels = [], [], []
+    for i, (sh, aid, first) in enumerate(ready):
+        a = byid[aid]
+        sp = a["storage_path"]
+        local = os.path.join(work, "shot%02d%s" % (i, os.path.splitext(sp)[1] or ".png"))
+        with open(local, "wb") as f:
+            f.write(raw_get(h, "/storage/v1/object/%s/%s" % (bucket, sp)))
+        dur = float(sh.get("screen") or sh.get("speech") or 2.0)
+        moving = bool(re.search(r"\.(mp4|mov|m4v|webm)$", sp, re.I))
+        real = probe_seconds(local) if moving else 0.0
+        if real and real + 0.05 < dur:
+            raise RuntimeError("shot %s (line %s): the clip is %.2fs and the shot needs %.2fs, it cannot be stretched"
+                               % (sh.get("n"), first, real, dur))
+        args += (["-t", "%.3f" % dur] if moving else ["-loop", "1", "-t", "%.3f" % dur]) + ["-i", local]
+        filters.append("[%d:v]scale=1080:1920:force_original_aspect_ratio=decrease,"
+                       "pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x12100E,setsar=1,fps=25[v%d]" % (i, i))
+        labels.append("[v%d]" % i)
+    args += ["-i", cut]
+    n = len(ready)
+    chain = ";".join(filters) + ";" + "".join(labels) + "concat=n=%d:v=1:a=0[vout]" % n
     out = os.path.join(work, "final.mp4")
-    vg = ("[0:a]showwaves=s=1080x420:mode=cline:rate=25:colors=0x17c3a2[w];"
-          "color=c=0x0a0e13:s=1080x1920:r=25[bg];"
-          "[bg][w]overlay=0:750:shortest=1,format=yuv420p[v]")
-    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", cut,
-                    "-filter_complex", vg, "-map", "[v]", "-map", "0:a",
-                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"] + args +
+                   ["-filter_complex", chain, "-map", "[vout]", "-map", "%d:a" % n,
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out],
                    capture_output=True, text=True, check=True)
+    return _assemble_finish(h, take, plan, take_id, out, cut_s, shots=n)
+
+
+def _assemble_finish(h, take, plan, take_id, out, cut_s, shots):
     size = os.path.getsize(out)
     stem = os.path.splitext(os.path.basename(take["storage_path"]))[0]
     out_path = "%s/%s-final.mp4" % (os.path.dirname(take["storage_path"]), stem)
@@ -485,11 +558,10 @@ def h_assemble(h, job):
                           capture_output=True, text=True)
     patch(h, "/rest/v1/edit_plans?id=eq.%s" % plan["id"],
           {"video_path": out_path, "video_bytes": size, "updated_at": now()})
-    patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id,
-          {"status": "done", "updated_at": now()})
+    patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id, {"status": "done", "updated_at": now()})
     return {"video_path": out_path, "video_bytes": size, "duration_s": round(cut_s, 2),
-            "plan_id": plan["id"], "segments": len(segs),
-            "removed_s": round((plan.get("silence_s") or 0), 2),
+            "plan_id": plan["id"], "segments": len(plan.get("segments") or []),
+            "shots": shots, "removed_s": round((plan.get("silence_s") or 0), 2),
             "resolution": (info.stdout or "").strip(), "original_kept": take["storage_path"]}
 
 
