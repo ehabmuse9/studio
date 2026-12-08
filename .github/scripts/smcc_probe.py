@@ -39,19 +39,23 @@ def step(label, sql):
 
 
 def main():
-    PROBE_FN = """
+    PROBE_FN = r"""
     create or replace function public.__probe_as(p_uid uuid, p_sql text)
     returns jsonb language plpgsql as $fn$
     declare r jsonb;
     begin
       perform set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
       execute 'set local role authenticated';
-      if p_sql ~* '^\s*(insert|update|delete)\s' then
-        execute p_sql;
-        r := '[]'::jsonb;
-      else
-        execute 'select coalesce(jsonb_agg(t), ''[]''::jsonb) from (' || p_sql || ') t' into r;
-      end if;
+      begin
+        if p_sql ~* '^\s*(insert|update|delete)\s' then
+          execute p_sql;
+          r := '[]'::jsonb;
+        else
+          execute 'select coalesce(jsonb_agg(t), ''[]''::jsonb) from (' || p_sql || ') t' into r;
+        end if;
+      exception when others then
+        r := jsonb_build_object('error', SQLSTATE || ': ' || SQLERRM);
+      end;
       execute 'reset role';
       return r;
     end $fn$;
