@@ -595,6 +595,8 @@
       html += '<div class="empty">مفيش خطة على المشروع ده لسه. بتتعمل من تبويب الصوت، وبتظهر هنا زي ما هي.</div>';
     } else {
       html += '<div class="mini" style="margin-bottom:6px">' + esc(plan.engine || '') + ' · الطول ' + Number(plan.total_s || 0).toFixed(1) + ' ث</div>';
+      html += '<div class="chips" style="margin-bottom:6px"><span class="chip' + (plan.planner === 'agent' ? ' st' : '') + '">الخطة: ' + (plan.planner === 'agent' ? 'وكيل' : 'قواعد') + '</span>' +
+        '<span class="chip">' + (plan.planner === 'agent' ? 'كل سطر له عنصر ونية' : 'تقسيم آلي بالسكتات') + '</span></div>';
       (plan.lines || []).forEach(function (l) {
         var src = '';
         if (l.src && l.src.by === 'library') {
@@ -612,7 +614,8 @@
           '<span class="chip">' + esc(planKind(l.kind)) + '</span>' +
           '<span class="mini">«' + esc(l.anchor) + '»</span>' + src +
           '<button class="btn sm" data-act="delline" data-id="' + esc(plan.id) + '" data-n="' + esc(l.n) + '">امسح</button>' +
-          '</div>';
+          '</div>' +
+          (l.intent ? '<div class="mini" style="margin:2px 0 0 0">' + esc(l.intent) + '</div>' : '');
       });
       html += '<div class="row" style="margin-top:8px"><button class="btn sm" data-act="resolvevis" data-id="' + esc(plan.id) + '">جهّز الفيجوالز للسطور</button></div>';
     }
