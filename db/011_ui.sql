@@ -1,10 +1,23 @@
--- 011: one narrow read path for the audit log, so the owner can see it in the UI.
--- The table has RLS policies but no table-level SELECT grant for `authenticated`, so even the
--- owner got "42501: permission denied for table audit_log". Granting SELECT on the table would
--- open reads to every signed-in user, gated only by policy. A security-definer function that
--- checks the caller keeps the privilege-level denial intact and gives the UI exactly one door.
+-- 011: what the UI needs to read and write, and one narrow door for the audit log.
+--
+-- Two separate problems found while building the screens:
+--   1. The SMCC tables were created without table-level grants for `authenticated`, so the owner
+--      got "permission denied" on publishing_approvals and friends even though the RLS policies
+--      allow him. Grants restore the normal Supabase posture: the table is reachable, the RLS
+--      policy decides the rows.
+--   2. audit_log is deliberately left ungranted. Reads go through audit_list(), a security-definer
+--      function that checks the caller, so the privilege-level denial stays in place.
 
 begin;
+
+grant select on public.profiles, public.user_roles, public.permission_grants, public.team_invites,
+                public.roles, public.permissions, public.role_permissions,
+                public.publishing_requests, public.publishing_approvals,
+                public.social_accounts, public.tiktok_videos, public.analytics_snapshots,
+                public.metric_sources
+  to authenticated;
+
+grant insert, update, delete on public.team_invites to authenticated;
 
 create or replace function public.audit_list(p_limit int default 200)
 returns setof public.audit_log

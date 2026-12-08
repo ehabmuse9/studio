@@ -616,7 +616,8 @@
   async function rpc(fn, args) {
     var res = await db.rpc(fn, args || {});
     if (res.error) { fail('rpc ' + fn, res.error); return null; }
-    return res.data;
+    // a void function returns null on success, so normalise success to true
+    return (res.data === null || res.data === undefined) ? true : res.data;
   }
 
   /* ---------------- 11. team: members, invites, grants ---------------- */
