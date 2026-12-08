@@ -6,7 +6,8 @@
   var KEY = 'sb_publishable_PdQfhO9DjlIRVieWg7I0-Q_i_L9A2a0';
   var BUCKET = 'voice';
 
-  var V = { projects: [], takes: [], sel: null, busy: false, picked: null, errors: [] };
+  var V = { projects: [], takes: [], sel: null, busy: false, picked: null, errors: [], plans: [],
+    times: (function () { try { return sessionStorage.getItem('studio.showTimes') === '1'; } catch (e) { return false; } })() };
 
   function el(id) { return document.getElementById(id); }
   function esc(v) {
@@ -218,6 +219,41 @@
     render();
   }
 
+  function wordsHtml(t) {
+    var words = Array.isArray(t.words) ? t.words : [];
+    if (!words.length) return '<div class="mini" style="margin-top:6px">مفيش توقيتات محفوظة للتسجيل ده.</div>';
+    var pl = (V.plans || []).filter(function (x) { return x.take_id === t.id; })[0];
+    var groups = [];
+    if (pl && Array.isArray(pl.lines) && pl.lines.length) {
+      pl.lines.forEach(function (l) {
+        var ws = words.filter(function (w) {
+          return w.start != null && w.start >= (l.start - 0.01) && w.start < (l.end - 0.01);
+        });
+        if (ws.length) {
+          groups.push({ title: 'سطر ' + l.n + ' · ' + kindName(l.kind) + ' · ' + mmss1(l.start) + ' → ' + mmss1(l.end), words: ws });
+        }
+      });
+      var inGroups = [];
+      groups.forEach(function (g) { inGroups = inGroups.concat(g.words); });
+      var rest = words.filter(function (w) { return inGroups.indexOf(w) < 0; });
+      if (rest.length) groups.push({ title: 'باقي الكلام', words: rest });
+    } else {
+      for (var i = 0; i < words.length; i += 8) {
+        groups.push({ title: 'كلمات ' + (i + 1) + '–' + Math.min(i + 8, words.length), words: words.slice(i, i + 8) });
+      }
+    }
+    return groups.map(function (g) {
+      return '<div style="margin-top:8px"><div class="mini">' + esc(g.title) + '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">' +
+        g.words.map(function (w) {
+          return '<span style="display:inline-block;padding:3px 7px;border:1px solid rgba(255,255,255,.14);border-radius:7px">' +
+            '<span>' + esc(w.w) + '</span>' +
+            '<span style="display:block;font-size:10px;opacity:.72;direction:ltr">' +
+            Number(w.start).toFixed(2) + ' → ' + Number(w.end).toFixed(2) + '</span></span>';
+        }).join('') + '</div></div>';
+    }).join('');
+  }
+
   function transcriptHtml(t) {
     if (!t.transcript) {
       if (t.status === 'transcribing') {
@@ -242,6 +278,10 @@
       '<div class="chips" style="margin-top:6px">' +
       chips.map(function (c) { return '<span class="chip">' + esc(c) + '</span>'; }).join('') +
       '</div>' +
+      '<div class="row" style="margin-top:8px"><button class="btn sm" data-vs="toggletimes" data-id="' + esc(t.id) + '">' +
+      (V.times ? 'اقفل التوقيتات' : 'التوقيتات') + '</button>' +
+      '<span class="mini">توقيت كل كلمة، بداية ونهاية، بالسانية.</span></div>' +
+      (V.times ? wordsHtml(t) : '') +
       '<div style="margin-top:8px;line-height:1.9">' + esc(t.transcript) + '</div>' +
       (onScript && t.transcript_raw && t.transcript_raw !== t.transcript
         ? '<div class="mini" style="margin-top:8px">اللي السمع سمعه: ' + esc(String(t.transcript_raw).slice(0, 220)) + '</div>'
@@ -389,6 +429,12 @@
         t.disabled = false;
         toast('مش قادر أمسح السطر: ' + String(err.message || err).slice(0, 120), true);
       });
+      return;
+    }
+    if (t.getAttribute('data-vs') === 'toggletimes') {
+      V.times = !V.times;
+      try { sessionStorage.setItem('studio.showTimes', V.times ? '1' : '0'); } catch (e) {}
+      render();
       return;
     }
     if (t.getAttribute('data-vs') === 'transcribe') {
