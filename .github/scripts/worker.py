@@ -33,7 +33,7 @@ BROWSER_REASON = ("needs an open browser session (Google Flow / Muse). "
 MONEY_REASON = ("needs his approval first: it publishes to his account or spends credits. "
                 "Nothing is spent or published automatically.")
 
-CAPABILITIES = ["idea", "critique", "polish", "audio_clean", "file_check", "status_update",
+CAPABILITIES = ["idea", "critique", "polish", "audio_clean", "edit_plan", "file_check", "status_update",
                 "backup_manifest", "housekeeping"]
 HANDLED = CAPABILITIES
 
@@ -321,10 +321,68 @@ def h_audio_clean(h, job):
             "original_kept": src_path}
 
 
+def h_edit_plan(h, job):
+    """Build an edit plan from the real audio: where the silence is, what to cut, what to keep."""
+    payload = job.get("payload") or {}
+    take_id = payload.get("take_id")
+    preset = payload.get("preset") or "normal"
+    if not take_id:
+        raise ValueError("edit_plan needs payload.take_id")
+    p = PRESETS.get(preset) or PRESETS["normal"]
+    found = rows(h, "/rest/v1/voice_takes?select=*&id=eq.%s" % take_id)
+    if not found:
+        raise ValueError("take %s not found" % take_id)
+    take = found[0]
+    patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id, {"status": "planning", "updated_at": now()})
+    work = tempfile.mkdtemp(prefix="plan-")
+    ext = os.path.splitext(take["storage_path"])[1] or ".bin"
+    src = os.path.join(work, "original" + ext)
+    with open(src, "wb") as f:
+        f.write(raw_get(h, "/storage/v1/object/voice/" + take["storage_path"]))
+    total = probe_seconds(src)
+    det = subprocess.run(["ffmpeg", "-hide_banner", "-i", src, "-af",
+                          "silencedetect=noise=%sdB:d=%s" % (p["thr"], p["stop"]),
+                          "-f", "null", "-"], capture_output=True, text=True)
+    cuts = []
+    cur = None
+    for line in (det.stderr or "").splitlines():
+        m1 = re.search(r"silence_start:\s*([0-9.]+)", line)
+        m2 = re.search(r"silence_end:\s*([0-9.]+)", line)
+        if m1:
+            cur = float(m1.group(1))
+        elif m2 and cur is not None:
+            end = float(m2.group(1))
+            cuts.append({"start": round(cur, 3), "end": round(end, 3), "dur": round(end - cur, 3)})
+            cur = None
+    segments = []
+    pos = 0.0
+    for c in cuts:
+        if c["start"] - pos > 0.05:
+            segments.append({"in": round(pos, 3), "out": c["start"], "dur": round(c["start"] - pos, 3)})
+        pos = c["end"]
+    if total - pos > 0.05:
+        segments.append({"in": round(pos, 3), "out": round(total, 3), "dur": round(total - pos, 3)})
+    silence_s = round(sum(c["dur"] for c in cuts), 3)
+    speech_s = round(sum(x["dur"] for x in segments), 3)
+    plan = {
+        "project_id": take.get("project_id"), "take_id": take_id, "status": "ready",
+        "preset": preset, "total_s": round(total, 3), "speech_s": speech_s, "silence_s": silence_s,
+        "cuts": cuts, "segments": segments, "transcript": take.get("transcript"),
+        "engine": "ffmpeg silencedetect at %sdB / %ss" % (p["thr"], p["stop"]),
+        "note": "no word-level timestamps; cuts are pauses only, the speech itself is untouched",
+    }
+    st, body = call("/rest/v1/edit_plans", "POST", plan, auth(h, "return=representation"))
+    if st >= 300:
+        raise RuntimeError("plan insert failed: %s %s" % (st, body))
+    patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id, {"status": "done", "updated_at": now()})
+    return {"plan_id": body[0]["id"], "total_s": round(total, 2), "speech_s": speech_s,
+            "silence_s": silence_s, "cuts": len(cuts), "segments": len(segments)}
+
+
 HANDLERS = {"file_check": h_file_check, "status_update": h_status_update,
             "backup_manifest": h_backup_manifest, "housekeeping": h_housekeeping,
             "idea": h_idea, "critique": h_critique, "polish": h_polish,
-            "audio_clean": h_audio_clean}
+            "audio_clean": h_audio_clean, "edit_plan": h_edit_plan}
 
 
 # ---------------------------------------------------------------- queue
