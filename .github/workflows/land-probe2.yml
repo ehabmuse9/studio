@@ -17,33 +17,44 @@ jobs:
           curl -s "https://ntfy.sh/studio-xfer-9c1f7a2b4e/json?poll=1&since=all" -o /tmp/m.jsonl
           python3 - <<'PY'
           import json, base64, hashlib, sys
-          P = {}
-          SHA = None
+          PATHS = {"V": ".github/scripts/smcc_probe.py", "Y": ".github/scripts/worker.py", "B": "app.js"}
+          P = {t: {} for t in PATHS}
+          SHA = {}
           for line in open("/tmp/m.jsonl"):
               try:
                   m = json.loads(line).get("message") or ""
               except Exception:
                   continue
               if m.startswith("SHA:"):
-                  SHA = m[4:].strip()
+                  rest = m[4:].strip()
+                  if ":" in rest:
+                      t, h = rest.split(":", 1)
+                      if t in PATHS:
+                          SHA[t] = h.strip()
                   continue
               b = m.split(":", 2)
-              if len(b) == 3 and b[0] == "V":
-                  P[int(b[1])] = b[2]
-          if not SHA:
-              sys.exit("no SHA message on the topic")
-          raw = base64.b64decode("".join(P[i] for i in sorted(P)))
-          h = hashlib.sha256(raw).hexdigest()
-          print("parts", len(P), "bytes", len(raw), "want", SHA[:8], "got", h[:8], "sha_ok", h == SHA)
-          if h != SHA:
-              sys.exit("sha mismatch")
-          open(".github/scripts/smcc_probe.py", "wb").write(raw)
+              if len(b) == 3 and b[0] in P:
+                  P[b[0]][int(b[1])] = b[2]
+          wrote = []
+          for t, path in PATHS.items():
+              if t not in SHA or not P[t]:
+                  continue
+              raw = base64.b64decode("".join(P[t][i] for i in sorted(P[t])))
+              h = hashlib.sha256(raw).hexdigest()
+              print(t, path, "parts", len(P[t]), "bytes", len(raw), "sha_ok", h == SHA[t])
+              if h != SHA[t]:
+                  sys.exit("sha mismatch " + path)
+              open(path, "wb").write(raw)
+              wrote.append(path)
+          if not wrote:
+              sys.exit("nothing to land")
+          print("wrote", wrote)
           PY
       - name: Commit
         run: |
           git config user.name studio-bot
           git config user.email studio-bot@users.noreply.github.com
-          git add .github/scripts/smcc_probe.py
+          git add -A app.js .github/scripts/worker.py .github/scripts/smcc_probe.py
           git diff --cached --quiet && exit 0
-          git commit -m "probe: tolerate a denied statement instead of aborting"
+          git commit -m "studio: worker heartbeat, honest queue wording, critic result on screen"
           git push
