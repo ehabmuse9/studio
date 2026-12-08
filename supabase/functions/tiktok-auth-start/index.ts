@@ -3,6 +3,11 @@
 // authorise URL (or 302s to it when called with ?go=1).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
+// Scopes requested at authorise time. TikTok bakes these into the token, so a
+// token can only ever carry what this string asks for. Keep it comma separated
+// (Login Kit web) and in sync with what the studio actually reads.
+const SCOPES = "user.info.basic,user.info.stats,video.list";
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -55,22 +60,24 @@ Deno.serve(async (req) => {
 
   const authorize = new URL("https://www.tiktok.com/v2/auth/authorize/");
   authorize.searchParams.set("client_key", clientKey);
-  authorize.searchParams.set("scope", "user.info.basic");
+  authorize.searchParams.set("scope", SCOPES);
   authorize.searchParams.set("response_type", "code");
   authorize.searchParams.set("redirect_uri", redirectUri);
   authorize.searchParams.set("state", state);
 
+  const authorizeUrl = authorize.toString().replace(/%2C/g, ",");
+
   if (new URL(req.url).searchParams.get("go") === "1") {
     return new Response(null, {
       status: 302,
-      headers: { ...CORS, Location: authorize.toString(), "Cache-Control": "no-store" },
+      headers: { ...CORS, Location: authorizeUrl, "Cache-Control": "no-store" },
     });
   }
 
   return json({
-    authorize_url: authorize.toString(),
+    authorize_url: authorizeUrl,
     redirect_uri: redirectUri,
-    scope: "user.info.basic",
+    scope: SCOPES,
     state_expires_at: expiresAt,
   });
 });
