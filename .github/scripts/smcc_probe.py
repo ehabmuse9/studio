@@ -38,77 +38,94 @@ def step(label, sql):
     return out
 
 
-PROBE_FN = """
-create or replace function public.__probe_as(p_uid uuid, p_sql text)
-returns jsonb language plpgsql as $fn$
-declare r jsonb;
-begin
-  perform set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
-  execute 'set local role authenticated';
-  execute 'select coalesce(jsonb_agg(t), ''[]''::jsonb) from (' || p_sql || ') t' into r;
-  execute 'reset role';
-  return r;
-end $fn$;
-"""
+def main():
+    PROBE_FN = """
+    create or replace function public.__probe_as(p_uid uuid, p_sql text)
+    returns jsonb language plpgsql as $fn$
+    declare r jsonb;
+    begin
+      perform set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      execute 'select coalesce(jsonb_agg(t), ''[]''::jsonb) from (' || p_sql || ') t' into r;
+      execute 'reset role';
+      return r;
+    end $fn$;
+    """
 
-step("install probe helper", PROBE_FN)
-step("tables present", "select count(*) as n from information_schema.tables where table_schema='public' "
-                       "and table_name in ('roles','permissions','role_permissions','user_roles',"
-                       "'permission_grants','team_invites','social_accounts','tiktok_videos',"
-                       "'analytics_snapshots','metric_sources','publishing_requests',"
-                       "'publishing_approvals','audit_log')")
+    step("install probe helper", PROBE_FN)
+    # even if this process is killed before the finally runs, no signed-in user can call it
+    step("lock helper to postgres", "revoke all on function public.__probe_as(uuid, text) from public")
+    step("tables present", "select count(*) as n from information_schema.tables where table_schema='public' "
+                           "and table_name in ('roles','permissions','role_permissions','user_roles',"
+                           "'permission_grants','team_invites','social_accounts','tiktok_videos',"
+                           "'analytics_snapshots','metric_sources','publishing_requests',"
+                           "'publishing_approvals','audit_log')")
 
-# ---- owner path: a real write and delete through RLS, as him ----
-step("owner insert project", "select public.__probe_as('%s', "
-     "\"with i as (insert into public.projects (title, seed, stage, win) "
-     "values ('SMCC owner probe','probe','backlog','mobile') returning id) select id from i\")" % OWNER)
-step("owner sees it", "select public.__probe_as('%s', 'select count(*) as c from public.projects "
-     "where title = ''SMCC owner probe''')" % OWNER)
-step("owner delete it", "select public.__probe_as('%s', "
-     "\"with d as (delete from public.projects where title = 'SMCC owner probe' returning id) select id from d\")" % OWNER)
-step("owner count back", "select public.__probe_as('%s', 'select count(*) as c from public.projects')" % OWNER)
-step("owner reads scripts", "select public.__probe_as('%s', 'select count(*) as c from public.script_versions')" % OWNER)
+    # ---- owner path: a real write and delete through RLS, as him ----
+    step("owner insert project", "select public.__probe_as('%s', "
+         "$p$with i as (insert into public.projects (title, seed, stage, win) "
+         "values ('SMCC owner probe','probe','backlog','mobile') returning id) select id from i$p$)" % OWNER)
+    step("owner sees it", "select public.__probe_as('%s', 'select count(*) as c from public.projects "
+         "where title = ''SMCC owner probe''')" % OWNER)
+    step("owner delete it", "select public.__probe_as('%s', "
+         "$p$with d as (delete from public.projects where title = 'SMCC owner probe' returning id) select id from d$p$)" % OWNER)
+    step("owner count back", "select public.__probe_as('%s', 'select count(*) as c from public.projects')" % OWNER)
+    step("owner reads scripts", "select public.__probe_as('%s', 'select count(*) as c from public.script_versions')" % OWNER)
 
-# ---- a member with no grants ----
-step("invite the probe user", "insert into public.team_invites (email, role_key, token_hash, invited_by, expires_at) "
-     "values ('%s','member','probe-token-hash','%s', now() + interval '1 hour') "
-     "on conflict (token_hash) do nothing" % (PROBE_EMAIL, OWNER))
-step("create auth user", "insert into auth.users (id, instance_id, aud, role, email, encrypted_password, "
-     "email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data) values "
-     "('%s','00000000-0000-0000-0000-000000000000','authenticated','authenticated','%s','', now(), now(), now(), '{}'::jsonb, '{}'::jsonb) "
-     "on conflict (id) do nothing" % (PROBE_USER, PROBE_EMAIL))
-step("member profile+role", "select (select role from public.profiles where user_id='%s') as profile_role, "
-     "(select role_key from public.user_roles where user_id='%s') as studio_role, "
-     "(select accepted_at is not null from public.team_invites where email='%s') as invite_used"
-     % (PROBE_USER, PROBE_USER, PROBE_EMAIL))
-step("member projects (want 0)", "select public.__probe_as('%s', 'select count(*) as c from public.projects')" % PROBE_USER)
-step("member scripts (want 0)", "select public.__probe_as('%s', 'select count(*) as c from public.script_versions')" % PROBE_USER)
-step("member audit read (want [])", "select public.__probe_as('%s', 'select count(*) as c from public.audit_log')" % PROBE_USER)
+    # ---- a member with no grants ----
+    step("invite the probe user", "insert into public.team_invites (email, role_key, token_hash, invited_by, expires_at) "
+         "values ('%s','member','probe-token-hash','%s', now() + interval '1 hour') "
+         "on conflict (token_hash) do nothing" % (PROBE_EMAIL, OWNER))
+    step("create auth user", "insert into auth.users (id, instance_id, aud, role, email, encrypted_password, "
+         "email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data) values "
+         "('%s','00000000-0000-0000-0000-000000000000','authenticated','authenticated','%s','', now(), now(), now(), '{}'::jsonb, '{}'::jsonb) "
+         "on conflict (id) do nothing" % (PROBE_USER, PROBE_EMAIL))
+    step("member profile+role", "select (select role from public.profiles where user_id='%s') as profile_role, "
+         "(select role_key from public.user_roles where user_id='%s') as studio_role, "
+         "(select accepted_at is not null from public.team_invites where email='%s') as invite_used"
+         % (PROBE_USER, PROBE_USER, PROBE_EMAIL))
+    step("member projects (want 0)", "select public.__probe_as('%s', 'select count(*) as c from public.projects')" % PROBE_USER)
+    step("member scripts (want 0)", "select public.__probe_as('%s', 'select count(*) as c from public.script_versions')" % PROBE_USER)
+    step("member audit read (want [])", "select public.__probe_as('%s', 'select count(*) as c from public.audit_log')" % PROBE_USER)
 
-# ---- a project-scoped grant ----
-step("owner grants A", "select public.__probe_as('%s', \"select public.grant_permission('%s','view_videos','%s', now(), null, 'probe') as id\")"
-     % (OWNER, PROBE_USER, PROJECT_A))
-step("member projects (want 1)", "select public.__probe_as('%s', 'select count(*) as c from public.projects')" % PROBE_USER)
-step("member sees only A", "select public.__probe_as('%s', 'select id, title from public.projects')" % PROBE_USER)
-step("member scripts for A", "select public.__probe_as('%s', 'select count(*) as c from public.script_versions')" % PROBE_USER)
+    # ---- a project-scoped grant ----
+    step("owner grants A", "select public.__probe_as('%s', $p$select public.grant_permission('%s','view_videos','%s', now(), null, 'probe') as id$p$)"
+         % (OWNER, PROBE_USER, PROJECT_A))
+    step("member projects (want 1)", "select public.__probe_as('%s', 'select count(*) as c from public.projects')" % PROBE_USER)
+    step("member sees only A", "select public.__probe_as('%s', 'select id, title from public.projects')" % PROBE_USER)
+    step("member scripts for A", "select public.__probe_as('%s', 'select count(*) as c from public.script_versions')" % PROBE_USER)
 
-# ---- an expired grant on another project ----
-step("expired grant on B", "insert into public.permission_grants (user_id, permission_key, project_id, starts_at, expires_at, granted_by, reason) "
-     "values ('%s','view_videos','%s', now() - interval '2 days', now() - interval '1 day', '%s', 'probe expired')"
-     % (PROBE_USER, PROJECT_B, OWNER))
-step("member projects (still 1)", "select public.__probe_as('%s', 'select count(*) as c from public.projects')" % PROBE_USER)
-step("member sees B? (want [])", "select public.__probe_as('%s', \"select id from public.projects where id = '%s'\")" % (PROBE_USER, PROJECT_B))
+    # ---- an expired grant on another project ----
+    step("expired grant on B", "insert into public.permission_grants (user_id, permission_key, project_id, starts_at, expires_at, granted_by, reason) "
+         "values ('%s','view_videos','%s', now() - interval '2 days', now() - interval '1 day', '%s', 'probe expired')"
+         % (PROBE_USER, PROJECT_B, OWNER))
+    step("member projects (still 1)", "select public.__probe_as('%s', 'select count(*) as c from public.projects')" % PROBE_USER)
+    step("member sees B? (want [])", "select public.__probe_as('%s', $p$select id from public.projects where id = '%s'$p$)" % (PROBE_USER, PROJECT_B))
 
-# ---- owner unchanged ----
-step("owner projects (unchanged)", "select public.__probe_as('%s', 'select count(*) as c from public.projects')" % OWNER)
-step("owner scripts (unchanged)", "select public.__probe_as('%s', 'select count(*) as c from public.script_versions')" % OWNER)
+    # ---- owner unchanged ----
+    step("owner projects (unchanged)", "select public.__probe_as('%s', 'select count(*) as c from public.projects')" % OWNER)
+    step("owner scripts (unchanged)", "select public.__probe_as('%s', 'select count(*) as c from public.script_versions')" % OWNER)
 
-# ---- cleanup ----
-step("delete probe user", "delete from auth.users where id = '%s'" % PROBE_USER)
-step("delete probe invite", "delete from public.team_invites where email = '%s'" % PROBE_EMAIL)
-step("drop probe helper", "drop function if exists public.__probe_as(uuid, text)")
-step("final counts", "select (select count(*) from public.projects) as projects, "
-     "(select count(*) from public.script_versions) as scripts, "
-     "(select count(*) from public.permission_grants) as grants, "
-     "(select count(*) from public.audit_log) as audit")
-print("PROBE DONE")
+    # ---- cleanup ----
+    step("delete probe user", "delete from auth.users where id = '%s'" % PROBE_USER)
+    step("delete probe invite", "delete from public.team_invites where email = '%s'" % PROBE_EMAIL)
+    step("drop probe helper", "drop function if exists public.__probe_as(uuid, text)")
+    step("final counts", "select (select count(*) from public.projects) as projects, "
+         "(select count(*) from public.script_versions) as scripts, "
+         "(select count(*) from public.permission_grants) as grants, "
+         "(select count(*) from public.audit_log) as audit")
+    print("PROBE DONE")
+
+def _drop_helper():
+    try:
+        q("drop function if exists public.__probe_as(uuid, text)")
+        print("helper dropped", flush=True)
+    except SystemExit as e:
+        print("WARNING: helper drop failed: %s" % e, flush=True)
+
+
+_drop_helper()  # clear any stale copy left by an earlier run
+try:
+    main()
+finally:
+    _drop_helper()  # runs on failure, timeout and crash, not just on success
