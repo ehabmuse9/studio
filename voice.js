@@ -83,6 +83,26 @@
     return String(n || 'take').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60);
   }
 
+  function planHtml(t) {
+    var pl = (V.plans || []).filter(function (x) { return x.take_id === t.id; })[0];
+    if (!pl) {
+      return '<div class="row" style="margin-top:8px"><button class="btn sm" data-vs="plan" data-id="' + esc(t.id) + '">اعمل خطة المونتاج</button>' +
+        '<span class="mini">بتتحسب من الصوت نفسه: مكان السكتات، اللي يتقص، واللي يتساب.</span></div>';
+    }
+    var cuts = (pl.cuts || []).map(function (c, i) {
+      return 'قص ' + (i + 1) + ': ' + mmss1(c.start) + ' → ' + mmss1(c.end) + ' (' + Number(c.dur).toFixed(1) + ' ث)';
+    }).join(' · ');
+    var segs = (pl.segments || []).map(function (x, i) {
+      return 'مقطع ' + (i + 1) + ': ' + mmss1(x["in"]) + ' → ' + mmss1(x.out) + ' (' + Number(x.dur).toFixed(1) + ' ث)';
+    }).join(' · ');
+    return '<div class="note" style="margin-top:8px"><b>خطة المونتاج</b> · ' + esc(pl.engine || '') +
+      '<div style="margin-top:6px">الطول ' + Number(pl.total_s).toFixed(1) + ' ث · كلام ' + Number(pl.speech_s).toFixed(1) +
+      ' ث · سكتات ' + Number(pl.silence_s).toFixed(1) + ' ث</div>' +
+      '<div style="margin-top:4px">' + esc(segs || '—') + '</div>' +
+      '<div style="margin-top:4px">' + esc(cuts || 'مفيش قص') + '</div>' +
+      (pl.note ? '<div class="mini" style="margin-top:4px">' + esc(pl.note) + '</div>' : '') +
+      '</div>';
+  }
   function mmss1(v) {
     var x = Math.max(0, Number(v) || 0);
     var m = Math.floor(x / 60);
@@ -123,6 +143,7 @@
     V.sel = sel;
     try {
       V.takes = await rest('voice_takes?select=*&order=created_at.desc&limit=40');
+      try { V.plans = await rest('edit_plans?select=*&order=created_at.desc&limit=40'); } catch (e2) { V.plans = []; }
     } catch (e) { V.takes = []; V.errors.push(e.message); }
   }
 
@@ -232,6 +253,7 @@
           (t.cleaned_path ? '<div class="note" style="margin-top:8px">النسخة المنضفة (' + esc(presetName(t.preset)) + '): ' + esc(mmss((t.cleaned_duration_ms || 0) / 1000)) + ' · ' + esc(bytesTxt(t.cleaned_bytes)) +
             ' · اتشال ' + esc(((t.duration_ms || 0) - (t.cleaned_duration_ms || 0)) > 0 ? (((t.duration_ms || 0) - (t.cleaned_duration_ms || 0)) / 1000).toFixed(1) + ' ثانية سكتة' : 'مفيش سكتة طويلة') + '</div>' +
             '<div id="vs_clean_player_' + esc(t.id) + '" style="margin-top:8px"><button class="btn sm" data-vs="playclean" data-id="' + esc(t.id) + '">شغّل النسخة المنضفة</button></div>' : '') +
+          planHtml(t) +
           tlHtml(t) +
           (t.transcript
             ? '<div class="note" style="margin-top:8px"><b>التفريغ</b> · ' + esc(t.transcript_engine === 'agent-read' ? 'وكيل الاستوديو' : (t.transcript_engine || '—')) +
@@ -289,6 +311,34 @@
       }).catch(function (err) {
         t.disabled = false;
         toast('مش قادر أفتح الملف: ' + String(err.message || err).slice(0, 120), true);
+      });
+      return;
+    }
+    if (t.getAttribute('data-vs') === 'plan') {
+      var psel = el('vs_preset_' + id);
+      var ppreset = psel ? psel.value : 'normal';
+      t.disabled = true;
+      rest('commands', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          kind: 'edit_plan',
+          project_id: take.project_id,
+          label: 'خطة مونتاج ' + (take.original_name || 'تسجيل'),
+          payload: { take_id: id, preset: ppreset },
+          status: 'queued'
+        })
+      }).then(function () {
+        return rest('voice_takes?id=eq.' + encodeURIComponent(id), {
+          method: 'PATCH', headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify({ status: 'planning' })
+        });
+      }).then(function () {
+        toast('خطة المونتاج في الطابور. الـworker بيحسبها من الصوت.');
+        return load();
+      }).then(function () { render(); }).catch(function (err) {
+        t.disabled = false;
+        toast('مش قادر أطلب الخطة: ' + String(err.message || err).slice(0, 120), true);
       });
       return;
     }
