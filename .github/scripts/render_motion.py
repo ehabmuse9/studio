@@ -31,7 +31,7 @@ import random
 import subprocess
 import sys
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 FONT_DIR = "/usr/share/fonts/truetype/noto"
 FONT_BOLD = os.path.join(FONT_DIR, "NotoSansArabic-Bold.ttf")
@@ -115,6 +115,8 @@ class Scene:
         self.vignette = self._vignette()
         self.grain = self._grain()
         self.camera = spec.get("camera") or {}
+        self.finish = spec.get("finish") or {}
+        self._gtile = None
         self.elements = []
         probe = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
         for el in spec.get("elements", []):
@@ -325,7 +327,208 @@ class Scene:
         d.text((tx, ty), txt, font=f,
                fill=self.pal[el.get("color", "cream")] + (int(255 * k),), direction="rtl")
 
+    def draw_progress(self, layer, el, t):
+        """A track that fills across the whole piece: the piece's own clock."""
+        d = ImageDraw.Draw(layer)
+        x1, x2, y = el["x1"], el["x2"], el["y1"]
+        w = int(el.get("width", 4))
+        col = self.pal[el.get("color", "accent")]
+        d.line([(x1, y), (x2, y)], fill=col + (int(255 * el.get("dim_alpha", 0.16)),), width=w)
+        k = max(0.0, min(1.0, t / max(0.01, self.duration)))
+        xe = x2 - (x2 - x1) * k
+        d.line([(x2, y), (xe, y)], fill=col + (int(255 * el.get("alpha", 0.85)),), width=w)
+        r = el.get("head", 7)
+        if k > 0:
+            d.ellipse([xe - r, y - r, xe + r, y + r], fill=col + (int(255 * el.get("alpha", 0.85)),))
+
+    def draw_timecode(self, layer, el, t):
+        d = ImageDraw.Draw(layer)
+        size = el.get("size", 28)
+        f = font(FONT_UI, size)
+        mm = int(t) // 60
+        ss = int(t) % 60
+        ff = int(round((t - int(t)) * self.fps))
+        col = self.pal[el.get("color", "cream")]
+        a = int(255 * el.get("alpha", 0.8))
+        x, y = el.get("x", 70), el.get("y", 90)
+        d.text((x, y), "%02d:%02d:%02d" % (mm, ss, ff), font=f, fill=col + (a,))
+        if el.get("label"):
+            fl = font(FONT_UI, el.get("label_size", 22))
+            d.text((x, y + size * 1.7), el["label"], font=fl,
+                   fill=col + (int(a * 0.6),), direction="rtl")
+
+    def draw_section(self, layer, el, t):
+        cur = None
+        for m in el.get("marks") or []:
+            if t >= m["t"]:
+                cur = m
+        if not cur:
+            return
+        d = ImageDraw.Draw(layer)
+        size = el.get("size", 28)
+        f = font(FONT_UI, size)
+        tw, th, bb = text_size(d, cur["text"], f)
+        pad = 18
+        box_w = tw + pad * 2 + (18 if el.get("dot") else 0)
+        x = self.W - el.get("x", 70) - box_w
+        y = el.get("y", 90)
+        k = ease_out(min(1.0, (t - cur["t"]) / 0.26))
+        bg = self.pal[el.get("bg", "panel")]
+        d.rounded_rectangle([x, y, x + box_w, y + th + pad * 1.7], radius=12,
+                            fill=bg + (int(210 * k),))
+        if el.get("dot"):
+            cy = y + (th + pad * 1.7) / 2
+            d.ellipse([x + pad - 5, cy - 5, x + pad + 5, cy + 5],
+                      fill=self.pal[el.get("dot_color", "accent")] + (int(255 * k),))
+        d.text((x + box_w - pad - tw, y + (th + pad * 1.7 - th) / 2 - 3), cur["text"], font=f,
+               fill=self.pal[el.get("color", "cream")] + (int(255 * k),), direction="rtl")
+
+    def _wrap(self, text, f, d, max_w):
+        out, cur = [], ""
+        for wd in text.split():
+            trial = (cur + " " + wd).strip()
+            tw, th, bb = text_size(d, trial, f)
+            if cur and tw > max_w:
+                out.append(cur)
+                cur = wd
+            else:
+                cur = trial
+        if cur:
+            out.append(cur)
+        return out
+
+    def draw_card(self, layer, el, t):
+        """A structural card: kicker, title, optional bars. Its own beat, not a caption."""
+        at = el.get("at", 0.0)
+        if t < at:
+            return
+        kin = ease_out((t - at) / max(0.01, el.get("in_dur", 0.4)))
+        k = kin
+        o = el.get("out") or {}
+        if o.get("at") is not None and t >= o["at"]:
+            k *= 1.0 - ease_in_out((t - o["at"]) / max(0.01, o.get("dur", 0.3)))
+        if k <= 0.01:
+            return
+        d = ImageDraw.Draw(layer)
+        x = el.get("x", 70)
+        y = el.get("y", 520) + (1 - kin) * 26
+        w, h = el.get("w", self.W - 140), el.get("h", 700)
+        bg = self.pal[el.get("bg", "panel")]
+        a = int(255 * el.get("alpha", 0.94) * k)
+        d.rounded_rectangle([x, y, x + w, y + h], radius=el.get("radius", 34), fill=bg + (a,))
+        sw = int(w * kin)
+        d.rectangle([x, y, x + sw, y + el.get("strip", 8)],
+                    fill=self.pal[el.get("strip_color", "accent")] + (int(255 * k),))
+        pad = el.get("pad", 44)
+        cy = y + pad + el.get("strip", 8)
+        if el.get("kicker"):
+            ks = el.get("kicker_size", 30)
+            fk = font(FONT_UI, ks)
+            kw, kh, kb = text_size(d, el["kicker"], fk)
+            d.text((x + w - pad - kw, cy), el["kicker"], font=fk,
+                   fill=self.pal[el.get("kicker_color", "accent")] + (int(255 * k),), direction="rtl")
+            cy += ks * 2.0
+        if el.get("title"):
+            ts = el.get("title_size", 96)
+            ft = font(el.get("font", FONT_BOLD), ts)
+            for ln in self._wrap(el["title"], ft, d, w - pad * 2):
+                lw2, lh2, lb2 = text_size(d, ln, ft)
+                d.text((x + w - pad - lw2, cy), ln, font=ft,
+                       fill=self.pal[el.get("title_color", "cream")] + (int(255 * k),), direction="rtl")
+                cy += ts * el.get("title_lh", 1.45)
+        if el.get("note"):
+            ns = el.get("note_size", 28)
+            fn = font(FONT_UI, ns)
+            nw, nh, nb = text_size(d, el["note"], fn)
+            d.text((x + w - pad - nw, y + h - pad - ns * 1.2), el["note"], font=fn,
+                   fill=self.pal[el.get("note_color", "dim")] + (int(255 * k),), direction="rtl")
+        bars = el.get("bars") or []
+        if bars:
+            bw = w - pad * 2
+            bh = el.get("bar_h", 58)
+            gap = el.get("bar_gap", 26)
+            bsz = el.get("bar_size", 32)
+            fb = font(FONT_UI, bsz)
+            by = y + h - pad - (len(bars) * (bh + gap))
+            for i, b in enumerate(bars):
+                kk = ease_out(min(1.0, max(0.0, (t - at - 0.16 - i * 0.13) / 0.45)))
+                lab = "%s  %d" % (b["label"], round(float(b["value"]) * 100))
+                lw, lh, lb = text_size(d, lab, fb)
+                fill_w = max(int(bw * float(b["value"]) * kk), lw + 40 if kk > 0.05 else 0)
+                d.rounded_rectangle([x + pad, by, x + pad + bw, by + bh], radius=bh // 2,
+                                    fill=self.pal[el.get("track_color", "dim")] + (int(70 * k),))
+                d.rounded_rectangle([x + w - pad - fill_w, by, x + w - pad, by + bh], radius=bh // 2,
+                                    fill=self.pal[b.get("color", el.get("bar_color", "accent"))] + (int(240 * k),))
+                d.text((x + w - pad - 22 - lw, by + (bh - bsz) / 2 - 4), lab, font=fb,
+                       fill=self.pal[el.get("bar_text", "panel")] + (int(255 * kk),), direction="rtl")
+                by += bh + gap
+
+    def _finish(self, img, t):
+        """Grain and a slight chromatic edge, so the frame is not flat pixels."""
+        f = self.finish
+        eps = float(f.get("chroma", 0.0))
+        if eps > 0:
+            px = max(1, int(round(eps * 640)))
+            r, g, b = img.split()
+            img = Image.merge("RGB", (ImageChops.offset(r, px, 0), g,
+                                      ImageChops.offset(b, -px, 0)))
+        g_amt = float(f.get("grain", 0.0))
+        if g_amt > 0:
+            if self._gtile is None:
+                self._gtile = [Image.effect_noise((self.W, self.H), 42) for _ in range(3)]
+            n = self._gtile[int(t * 30) % 3]
+            img = Image.blend(img, Image.merge("RGB", (n, n, n)), g_amt)
+        return img
+
     # ---------------------------------------------------------------- collisions
+    def _hud_boxes(self, el, t):
+        """Boxes for HUD furniture and cards, so they are held to the same guard."""
+        k = el["type"]
+        d = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
+        if k == "progress":
+            if t < el.get("at", 0.0):
+                return []
+            return [(el["x1"], el["y1"] - 9, el["x2"], el["y1"] + 9, "progress")]
+        if k == "timecode":
+            f = font(FONT_UI, el.get("size", 28))
+            tw, th, bb = text_size(d, "00:00:00", f)
+            x, y = el.get("x", 70), el.get("y", 90)
+            extra = el.get("size", 28) * 1.7 if el.get("label") else 0
+            return [(x, y, x + tw, y + th + extra, "timecode")]
+        if k == "section":
+            cur = None
+            for m in el.get("marks") or []:
+                if t >= m["t"]:
+                    cur = m
+            if not cur:
+                return []
+            f = font(FONT_UI, el.get("size", 28))
+            tw, th, bb = text_size(d, cur["text"], f)
+            pad = 18
+            box_w = tw + pad * 2 + (18 if el.get("dot") else 0)
+            x = self.W - el.get("x", 70) - box_w
+            y = el.get("y", 90)
+            return [(x, y, x + box_w, y + th + pad * 1.7, "section")]
+        if k == "card":
+            at = el.get("at", 0.0)
+            if t < at:
+                return []
+            o = el.get("out") or {}
+            if o.get("at") is not None and t >= o["at"] + o.get("dur", 0.3):
+                return []
+            x, y = el.get("x", 70), el.get("y", 520)
+            w, h = el.get("w", self.W - 140), el.get("h", 700)
+            return [(x, y, x + w, y + h, "card")]
+        if k == "chip":
+            f = font(FONT_UI, el.get("size", 34))
+            tw, th, bb = text_size(d, el.get("format", "x").replace("{n}", "00"), f)
+            pad = 22
+            box_w = tw + pad * 2 + (26 if el.get("dot") else 0)
+            x = self.W - el.get("x", 70) - box_w
+            y = el.get("y", 90)
+            return [(x, y, x + box_w, y + th + pad * 1.7, "chip")]
+        return []
+
     def word_boxes(self, el, t):
         """Every word of a text block that is on screen at t, with its drawn box."""
         out = []
@@ -409,6 +612,20 @@ class Scene:
                                 hits.append({"t": round(t, 2), "a": "shape", "b": wb[4],
                                              "box_a": [round(v) for v in sb[:4]],
                                              "box_b": [round(v) for v in wb[:4]]})
+            # HUD furniture and cards may not cross a caption, nor leave the safe area
+            for he in self.elements:
+                for hb in self._hud_boxes(he, t):
+                    if (hb[0] < safe or hb[2] > self.W - safe or
+                            hb[1] < safe or hb[3] > self.H - safe):
+                        hits.append({"t": round(t, 2), "a": hb[4], "b": "safe margin",
+                                     "box_a": [round(v) for v in hb[:4]], "box_b": [0, 0, 0, 0]})
+                    for _, b, boxes in live:
+                        for wb in boxes:
+                            if (hb[0] < wb[2] - margin and wb[0] < hb[2] - margin and
+                                    hb[1] < wb[3] - margin and wb[1] < hb[3] - margin):
+                                hits.append({"t": round(t, 2), "a": hb[4], "b": wb[4],
+                                             "box_a": [round(v) for v in hb[:4]],
+                                             "box_b": [round(v) for v in wb[:4]]})
             t += step
         # keep one hit per (time, pair) so the report stays readable
         seen, uniq = set(), []
@@ -435,16 +652,24 @@ class Scene:
                 self.draw_shape(img, el, t)
             elif kind == "chip":
                 self.draw_chip(img, el, t)
+            elif kind == "progress":
+                self.draw_progress(img, el, t)
+            elif kind == "timecode":
+                self.draw_timecode(img, el, t)
+            elif kind == "section":
+                self.draw_section(img, el, t)
+            elif kind == "card":
+                self.draw_card(img, el, t)
         img = Image.alpha_composite(img, self.vignette)
         push = float(self.camera.get("push", 0.0))
         if push > 0:
             k = ease_in_out(t / max(0.01, self.duration))
             z = 1.0 + push * k
             w, h = int(self.W * z), int(self.H * z)
-            img = img.resize((w, h), Image.LANCZOS).crop(
+            img = img.resize((w, h), Image.BILINEAR).crop(
                 ((w - self.W) // 2, (h - self.H) // 2,
                  (w - self.W) // 2 + self.W, (h - self.H) // 2 + self.H))
-        return img.convert("RGB")
+        return self._finish(img.convert("RGB"), t)
 
     def render(self, out_path, audio=None, allow_overlap=False):
         bad = self.collisions()
@@ -458,12 +683,14 @@ class Scene:
                "-r", str(self.fps), "-i", "-"]
         if audio:
             cmd += ["-i", audio]
-        cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p"]
+        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p"]
         if audio:
             cmd += ["-c:a", "aac", "-b:a", "192k", "-shortest"]
         cmd += ["-movflags", "+faststart", out_path]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         for i in range(n):
+            if i % 120 == 0:
+                print("frame %d/%d" % (i, n), flush=True)
             p.stdin.write(self.frame(i / self.fps).tobytes())
         p.stdin.close()
         if p.wait() != 0:
