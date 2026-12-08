@@ -578,6 +578,9 @@ def h_transcribe(h, job):
         script = _script_text(h, take)
         words, stats = _align_words(raw_words, script)
         source = "script" if stats.get("matched") else "asr"
+        if source == "asr":
+            # no script to align to: the heard words are a draft, not a caption track.
+            stats["needs_correction"] = True
         transcript = (" ".join(w["w"] for w in words).strip() if source == "script" else raw_text)
         patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id,
               {"transcript": transcript,
