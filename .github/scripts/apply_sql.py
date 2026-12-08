@@ -15,6 +15,7 @@ the run a success unless every expected table exists. Only then does it print co
 
 Usage: apply_sql.py db/001_setup.sql db/002_delta_01.sql
 """
+import hashlib
 import json
 import os
 import re
@@ -24,6 +25,8 @@ import urllib.error
 import urllib.request
 
 API = "https://api.supabase.com/v1/projects/{ref}/database/query"
+LEDGER = ("create table if not exists public.schema_applied ("
+          "filename text primary key, sha text, applied_at timestamptz not null default now())")
 MAX_ATTEMPTS = 5
 PAUSE_BETWEEN = 0.4          # seconds; keeps well inside the API rate limit
 
@@ -340,9 +343,42 @@ def main(paths):
     print("project ref: %s" % ref)
     print("token: present (%d characters, never printed)" % len(token))
 
+    # Incremental apply: a file already recorded with the same content is skipped,
+    # so a new migration costs seconds instead of walking the whole chain again.
+    try:
+        call(LEDGER, ref, token)
+        rows = query_rows("select filename, sha from public.schema_applied", ref, token)
+    except RuntimeError as e:
+        print("::error::could not read the apply ledger (%s)" % e)
+        return 1
+    done = {}
+    for r in rows:
+        if isinstance(r, dict) and r.get("filename"):
+            done[r["filename"]] = r.get("sha")
+
+    skipped = 0
     for path in paths:
+        name = os.path.basename(path)
+        try:
+            with open(path, "rb") as fh:
+                sha = hashlib.sha256(fh.read()).hexdigest()
+        except OSError as e:
+            print("::error::cannot read %s (%s)" % (path, e))
+            return 1
+        if done.get(name) == sha:
+            print("%s: already applied (%s), skipped" % (name, sha[:8]))
+            skipped += 1
+            continue
         if not apply_file(path, ref, token):
             return 1
+        mark = ("insert into public.schema_applied (filename, sha) values ('%s','%s') "
+                "on conflict (filename) do update set sha = excluded.sha, applied_at = now()"
+                % (name.replace("'", "''"), sha))
+        status, text = call(mark, ref, token)
+        if says_failure(text):
+            print("::error::applied %s but could not record it in the ledger: %s" % (name, text[:300]))
+            return 1
+    print("\n%d file(s) skipped as already applied." % skipped)
 
     if not verify(ref, token):
         return 1
