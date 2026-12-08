@@ -431,6 +431,32 @@ def h_edit_plan(h, job):
             "lines": len(plan["lines"]), "first_line": (plan["lines"] or [None])[0]}
 
 
+def _cut_map(segs):
+    """Original-time -> cut-time, plus the cut length.
+
+    The audio is rebuilt from the plan's segments, so silence between segments
+    collapses to a single point. A shot must be laid out on that cut timeline,
+    not on the original one: otherwise every shot after the first removed pause
+    arrives early and the picture drifts away from the words.
+    """
+    spans, acc = [], 0.0
+    for sg in segs:
+        i, o = float(sg["in"]), float(sg["out"])
+        spans.append((i, o, acc))
+        acc += o - i
+    total = acc
+
+    def f(t):
+        for i, o, base in spans:
+            if t <= i:
+                return base
+            if t <= o:
+                return base + (t - i)
+        return total
+
+    return f, total
+
+
 def h_assemble(h, job):
     """Render the plan: one visual per shot, his speech at the aligned word times.
 
@@ -551,6 +577,20 @@ def h_assemble(h, job):
         raise RuntimeError("assembly stopped, %d shot(s) cannot be fetched: %s"
                            % (len(bad), "; ".join(bad[:8])))
     bucket = payload.get("bucket") or os.environ.get("ASSET_BUCKET") or "media"
+    # Lay the shots out on the cut timeline: each shot runs until the next one
+    # starts, and the last runs to the end of the audio. That keeps every shot
+    # on its own words and covers lines that have no visual of their own, so the
+    # picture track is exactly as long as the speech instead of running short.
+    to_cut, cut_total = _cut_map(segs)
+    starts = []
+    for sh, aid, first, card in ready:
+        ln = lines.get(first) or {}
+        starts.append(to_cut(float(ln.get("start") or 0.0)))
+    starts[0] = 0.0
+    durs = []
+    for k in range(len(ready)):
+        end = starts[k + 1] if k + 1 < len(ready) else cut_total
+        durs.append(max(0.4, end - starts[k]))
     args, filters, labels = [], [], []
     for i, (sh, aid, first, card) in enumerate(ready):
         if card:
@@ -562,7 +602,7 @@ def h_assemble(h, job):
             local = os.path.join(work, "shot%02d%s" % (i, os.path.splitext(sp)[1] or ".png"))
             with open(local, "wb") as f:
                 f.write(raw_get(h, "/storage/v1/object/%s/%s" % (bucket, sp)))
-        dur = float(sh.get("screen") or sh.get("speech") or 2.0)
+        dur = durs[i]
         moving = bool(re.search(r"\.(mp4|mov|m4v|webm)$", sp, re.I))
         real = probe_seconds(local) if moving else 0.0
         if real and real + 0.05 < dur:
