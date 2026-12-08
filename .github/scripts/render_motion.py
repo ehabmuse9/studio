@@ -671,13 +671,16 @@ class Scene:
                  (w - self.W) // 2 + self.W, (h - self.H) // 2 + self.H))
         return self._finish(img.convert("RGB"), t)
 
-    def render(self, out_path, audio=None, allow_overlap=False):
+    def render(self, out_path, audio=None, allow_overlap=False, start=0.0, end=None):
         bad = self.collisions()
         if bad and not allow_overlap:
             lines = ["t=%.2fs %s over %s" % (h["t"], h["a"], h["b"]) for h in bad[:12]]
             raise SystemExit("layout refused: %d text collisions, first ones: %s"
                              % (len(bad), " | ".join(lines)))
-        n = int(round(self.duration * self.fps))
+        total = int(round(self.duration * self.fps))
+        i0 = int(round(start * self.fps))
+        i1 = total if end is None else int(round(end * self.fps))
+        n = max(1, i1 - i0)
         cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
                "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (self.W, self.H),
                "-r", str(self.fps), "-i", "-"]
@@ -688,9 +691,9 @@ class Scene:
             cmd += ["-c:a", "aac", "-b:a", "192k", "-shortest"]
         cmd += ["-movflags", "+faststart", out_path]
         p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-        for i in range(n):
-            if i % 120 == 0:
-                print("frame %d/%d" % (i, n), flush=True)
+        for i in range(i0, i1):
+            if (i - i0) % 120 == 0:
+                print("frame %d/%d" % (i - i0, n), flush=True)
             p.stdin.write(self.frame(i / self.fps).tobytes())
         p.stdin.close()
         if p.wait() != 0:
@@ -706,6 +709,8 @@ def main():
     ap.add_argument("--stills", default="", help="also write PNG frames at these times, comma separated")
     ap.add_argument("--check", action="store_true", help="report text collisions and stop")
     ap.add_argument("--allow-overlap", action="store_true")
+    ap.add_argument("--start", type=float, default=0.0)
+    ap.add_argument("--end", type=float, default=None)
     a = ap.parse_args()
     spec = json.load(open(a.spec, encoding="utf-8"))
     sc = Scene(spec)
@@ -718,7 +723,7 @@ def main():
     if a.stills:
         for s in [float(x) for x in a.stills.split(",") if x.strip()]:
             sc.frame(s).save(os.path.join(os.path.dirname(a.out), "still_%05.2f.png" % s))
-    sc.render(a.out, a.audio or None, a.allow_overlap)
+    sc.render(a.out, a.audio or None, a.allow_overlap, a.start, a.end)
     print("wrote %s %.2fs %dx%d" % (a.out, sc.duration, sc.W, sc.H))
 
 
