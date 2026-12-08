@@ -14,7 +14,7 @@ concurrency:
 jobs:
   work:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,12 +29,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/whisper
-          key: whisper-small-int8-v1
+          key: whisper-large-v3-int8-v1
       - name: install faster-whisper
         run: pip install --quiet faster-whisper
       - name: one worker pass
         env:
           WHISPER_CACHE: /home/runner/.cache/whisper
+          WHISPER_MODEL: large-v3
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: pmasbjnnzkfrnqpolnzi
           KIND: ${{ inputs.enqueue_kind }}
