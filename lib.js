@@ -95,8 +95,6 @@
     if (isVfx) {
       chips.push('<span class="chip">' + esc(it.w + '×' + it.h) + '</span>');
       if (it.blend) chips.push('<span class="chip st">' + esc(it.blend === 'multiply' ? 'وضع Multiply' : 'وضع Screen') + '</span>');
-    } else {
-      chips.push('<span class="chip">صوت</span>');
     }
     chips.push('<span class="chip">' + esc(catLabel(it.cat)) + '</span>');
 
