@@ -603,6 +603,8 @@
         (rchk.bad || []).map(function (b) { return '<div class="mini" style="margin:0 0 2px 0">• ' + esc(b) + '</div>'; }).join('') +
         '<div class="chips" style="margin-bottom:6px"><span class="chip' + (plan.planner === 'agent' ? ' st' : '') + '">الخطة: ' + (plan.planner === 'agent' ? 'وكيل' : 'قواعد') + '</span>' +
         '<span class="chip">' + (plan.planner === 'agent' ? 'كل سطر له عنصر ونية' : 'تقسيم آلي بالسكتات') + '</span></div>';
+      var shotOf = {};
+      planShots(plan).forEach(function (sh) { shotOf[sh.lines[0]] = sh; });
       (plan.lines || []).forEach(function (l) {
         var src = '';
         if (l.src && l.src.by === 'library') {
@@ -614,6 +616,10 @@
             '<button class="btn sm" data-act="copypr" data-id="' + esc(plan.id) + '" data-n="' + esc(l.n) + '">انسخ البرومبت</button>';
         } else {
           src = '<span class="chip">من غير فيجوال</span>';
+        }
+        var shot = shotOf[l.n];
+        if (shot) {
+          html += '<div class="chips" style="margin-top:10px"><span class="chip st">لقطة ' + shot.n + ' · ' + (Number(shot.end) - Number(shot.start)).toFixed(1) + ' ث · ' + shot.lines.length + ' سطر</span></div>';
         }
         html += '<div class="row" style="align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px">' +
           '<span class="chip">' + esc(mmss1(l.start)) + ' → ' + esc(mmss1(l.end)) + '</span>' +
@@ -783,29 +789,51 @@
     if (r.one_style_per_video) out.push('ستايل واحد للفيديو');
     return out.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('');
   }
+  function planShots(plan) {
+    var r = (activeStyle().spec || {}).rhythm || {};
+    var ss = r.shot_seconds || {};
+    var mn = Number(ss.min || 2), mx = Number(ss.max || 4);
+    var lines = plan.lines || [];
+    var shots = [], cur = null;
+    lines.forEach(function (l) {
+      var dur = Number(l.end) - Number(l.start);
+      var gap = cur ? (Number(l.start) - Number(cur.end)) : 999;
+      var curDur = cur ? (Number(cur.end) - Number(cur.start)) : 0;
+      var split = !cur || gap > 0.6 || (curDur + gap + dur) > mx || (curDur >= mn && l.kind !== cur.kind);
+      if (split) {
+        if (cur) shots.push(cur);
+        cur = { n: shots.length + 1, start: Number(l.start), end: Number(l.end), kind: l.kind, lines: [l.n], intent: l.intent || '' };
+      } else {
+        cur.end = Number(l.end);
+        cur.lines.push(l.n);
+      }
+    });
+    if (cur) shots.push(cur);
+    return shots;
+  }
   function rhythmCheck(plan) {
     var r = (activeStyle().spec || {}).rhythm;
     var res = { ok: true, bad: [] };
     if (!r) { res.missing = true; return res; }
-    var lines = plan.lines || [];
     var ss = r.shot_seconds || {};
     var mn = Number(ss.min || 0), mx = Number(ss.max || 999);
     var shortN = [], longN = [], camN = [], transN = 0;
     var run = 0, prev = false;
-    lines.forEach(function (l) {
-      var d = Number(l.end || 0) - Number(l.start || 0);
-      if (d > 0 && d < mn) shortN.push(l.n);
-      if (d > mx) longN.push(l.n);
-      var cam = l.kind === 'camera';
+    planShots(plan).forEach(function (sh) {
+      var d = Number(sh.end) - Number(sh.start);
+      if (d > 0 && d < mn) shortN.push(sh.n);
+      if (d > mx) longN.push(sh.n);
+      var cam = sh.kind === 'camera';
       run = cam ? (prev ? run + 1 : 1) : 0;
       prev = cam;
-      if (cam && run > Number((r.camera || {}).moving_max_run || 1)) camN.push(l.n);
-      if (l.kind === 'effect') transN++;
+      if (cam && run > Number((r.camera || {}).moving_max_run || 1)) camN.push(sh.n);
+      if (sh.kind === 'effect') transN++;
     });
+    var lines = plan.lines || [];
     var budget = Number((r.transitions || {}).budget_per_video || 0);
-    if (shortN.length) { res.ok = false; res.bad.push('لقطة أقصر من ' + mn + ' ث: سطر ' + shortN.join(', ')); }
-    if (longN.length) { res.ok = false; res.bad.push('لقطة أطول من ' + mx + ' ث: سطر ' + longN.join(', ')); }
-    if (camN.length) { res.ok = false; res.bad.push('كاميرا متحركة ورا بعضها: سطر ' + camN.join(', ')); }
+    if (shortN.length) { res.ok = false; res.bad.push('لقطة أقصر من ' + mn + ' ث: لقطة ' + shortN.join(', ')); }
+    if (longN.length) { res.ok = false; res.bad.push('لقطة أطول من ' + mx + ' ث: لقطة ' + longN.join(', ')); }
+    if (camN.length) { res.ok = false; res.bad.push('كاميرا متحركة ورا بعضها: لقطة ' + camN.join(', ')); }
     if (budget && transN > budget) { res.ok = false; res.bad.push('انتقالات ' + transN + ' والحد ' + budget); }
     var onVideo = (S.projStyles || []).filter(function (x) { return x.project_id === plan.project_id; });
     if (r.one_style_per_video && onVideo.length > 1) { res.ok = false; res.bad.push('أكتر من ستايل على نفس الفيديو: ' + onVideo.length); }
