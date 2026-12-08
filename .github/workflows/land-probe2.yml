@@ -17,7 +17,8 @@ jobs:
           curl -s "https://ntfy.sh/studio-xfer-9c1f7a2b4e/json?poll=1&since=all" -o /tmp/m.jsonl
           python3 - <<'PY'
           import json, base64, hashlib, sys
-          PATHS = {"V": ".github/scripts/smcc_probe.py", "Y": ".github/scripts/worker.py", "B": "app.js"}
+          PATHS = {"V": ".github/scripts/smcc_probe.py", "Y": ".github/scripts/worker.py",
+                   "B": "app.js", "I": "index.html", "W": "db/011_ui.sql"}
           P = {t: {} for t in PATHS}
           SHA = {}
           for line in open("/tmp/m.jsonl"):
@@ -54,7 +55,7 @@ jobs:
         run: |
           git config user.name studio-bot
           git config user.email studio-bot@users.noreply.github.com
-          git add -A app.js .github/scripts/worker.py .github/scripts/smcc_probe.py
+          git add -A app.js index.html db/011_ui.sql .github/scripts/worker.py .github/scripts/smcc_probe.py
           git diff --cached --quiet && exit 0
-          git commit -m "studio: worker heartbeat, honest queue wording, critic result on screen"
+          git commit -m "studio: team, permissions, approvals and audit screens"
           git push
