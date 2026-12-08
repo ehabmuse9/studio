@@ -18,7 +18,7 @@ jobs:
           python3 - <<'PY'
           import json, base64, hashlib, sys
           PATHS = {"V": ".github/scripts/smcc_probe.py", "Y": ".github/scripts/worker.py",
-                   "B": "app.js", "I": "index.html", "W": "db/011_ui.sql"}
+                   "B": "app.js", "I": "index.html", "M": "db/011_ui.sql"}
           P = {t: {} for t in PATHS}
           SHA = {}
           for line in open("/tmp/m.jsonl"):
