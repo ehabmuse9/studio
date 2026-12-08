@@ -46,7 +46,12 @@ def main():
     begin
       perform set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
       execute 'set local role authenticated';
-      execute 'select coalesce(jsonb_agg(t), ''[]''::jsonb) from (' || p_sql || ') t' into r;
+      if p_sql ~* '^\s*(insert|update|delete)\s' then
+        execute p_sql;
+        r := '[]'::jsonb;
+      else
+        execute 'select coalesce(jsonb_agg(t), ''[]''::jsonb) from (' || p_sql || ') t' into r;
+      end if;
       execute 'reset role';
       return r;
     end $fn$;
@@ -63,12 +68,12 @@ def main():
 
     # ---- owner path: a real write and delete through RLS, as him ----
     step("owner insert project", "select public.__probe_as('%s', "
-         "$p$with i as (insert into public.projects (title, seed, stage, win) "
-         "values ('SMCC owner probe','probe','backlog','mobile') returning id) select id from i$p$)" % OWNER)
+         "$p$insert into public.projects (title, seed, stage, win) "
+         "values ('SMCC owner probe','probe','backlog','mobile')$p$)" % OWNER)
     step("owner sees it", "select public.__probe_as('%s', 'select count(*) as c from public.projects "
          "where title = ''SMCC owner probe''')" % OWNER)
     step("owner delete it", "select public.__probe_as('%s', "
-         "$p$with d as (delete from public.projects where title = 'SMCC owner probe' returning id) select id from d$p$)" % OWNER)
+         "$p$delete from public.projects where title = 'SMCC owner probe'$p$)" % OWNER)
     step("owner count back", "select public.__probe_as('%s', 'select count(*) as c from public.projects')" % OWNER)
     step("owner reads scripts", "select public.__probe_as('%s', 'select count(*) as c from public.script_versions')" % OWNER)
 
