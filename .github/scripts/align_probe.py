@@ -95,27 +95,22 @@ for w in words:
     rom_words.append(rom or "a")
 
 token_lists = tokenizer(rom_words)
-flat = [t for toks in token_lists for t in toks]
+token_lists = [(toks if toks else tokenizer(["a"])[0]) for toks in token_lists]
 t2 = time.time()
-token_spans = aligner(emission[0], flat)
+# the aligner takes one token list per word and returns one span list per word
+spans_per_word = aligner(emission[0], token_lists)
 t_align = time.time() - t2
 
-frame = emission.shape[1] / max(wav.shape[1] / bundle.sample_rate, 1e-6)  # frames per second
-sec_per_frame = 1.0 / frame
+sec_per_frame = (wav.shape[1] / float(bundle.sample_rate)) / float(emission.shape[1])
 
 aligned = []
-i = 0
-for idx, toks in enumerate(token_lists):
-    n = len(toks)
-    if n == 0 or i + n > len(token_spans):
-        i += n
+for idx, spans in enumerate(spans_per_word):
+    if not spans or idx >= len(words):
         continue
-    span = token_spans[i:i + n]
-    start = span[0].start * sec_per_frame
-    end = span[-1].end * sec_per_frame
+    start = spans[0].start * sec_per_frame
+    end = spans[-1].end * sec_per_frame
     aligned.append({"w": words[idx]["w"], "start": round(start, 3), "end": round(end, 3),
                     "whisper_start": words[idx].get("start"), "whisper_end": words[idx].get("end")})
-    i += n
 
 print("aligned words:", len(aligned), "of", len(words))
 print("load_seconds", round(t_load, 1), "emit_seconds", round(t_emit, 1), "align_seconds", round(t_align, 1))
