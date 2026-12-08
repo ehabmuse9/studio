@@ -69,7 +69,7 @@ alter table public.jobs
 
 alter table public.jobs drop constraint if exists jobs_status_check;
 alter table public.jobs add constraint jobs_status_check
-  check (status in ('queued','awaiting_approval','claimed','running','succeeded','failed','dead','cancelled'));
+  check (status in ('queued','awaiting_approval','claimed','running','succeeded','failed','dead','cancelled','needs_browser'));
 
 create index if not exists jobs_awaiting_approval_idx
   on public.jobs (created_at) where status = 'awaiting_approval';
