@@ -619,7 +619,9 @@
         }
         var shot = shotOf[l.n];
         if (shot) {
-          html += '<div class="chips" style="margin-top:10px"><span class="chip st">لقطة ' + shot.n + ' · ' + (Number(shot.end) - Number(shot.start)).toFixed(1) + ' ث · ' + shot.lines.length + ' سطر</span></div>';
+          html += '<div class="chips" style="margin-top:10px"><span class="chip st">لقطة ' + shot.n + ' · ' + Number(shot.screen).toFixed(1) + ' ث' + (shot.lines.length > 1 ? ' · ' + shot.lines.length + ' سطر' : '') + '</span>' +
+            (shot.hold > 0.05 ? '<span class="chip">+ ' + Number(shot.hold).toFixed(1) + ' ث ثبات على الصورة</span>' : '') +
+            (shot.accents.length ? '<span class="chip">تأثير على نفس الصورة</span>' : '') + '</div>';
         }
         html += '<div class="row" style="align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px">' +
           '<span class="chip">' + esc(mmss1(l.start)) + ' → ' + esc(mmss1(l.end)) + '</span>' +
@@ -795,20 +797,30 @@
     var mn = Number(ss.min || 2), mx = Number(ss.max || 4);
     var lines = plan.lines || [];
     var shots = [], cur = null;
+    function open(l, dur) {
+      return { n: shots.length + 1, start: Number(l.start), end: Number(l.end), kind: l.kind, lines: [l.n], accents: [], speech: dur };
+    }
     lines.forEach(function (l) {
       var dur = Number(l.end) - Number(l.start);
-      var gap = cur ? (Number(l.start) - Number(cur.end)) : 999;
-      var curDur = cur ? (Number(cur.end) - Number(cur.start)) : 0;
-      var split = !cur || gap > 0.6 || (curDur + gap + dur) > mx || (curDur >= mn && l.kind !== cur.kind);
-      if (split) {
-        if (cur) shots.push(cur);
-        cur = { n: shots.length + 1, start: Number(l.start), end: Number(l.end), kind: l.kind, lines: [l.n], intent: l.intent || '' };
-      } else {
+      var accent = (l.kind === 'effect' || l.kind === 'sound');
+      var fits = cur && (Number(cur.speech) + dur) <= mx;
+      var wantsJoin = cur && (accent || Number(cur.speech) < mn);
+      if (fits && wantsJoin) {
         cur.end = Number(l.end);
         cur.lines.push(l.n);
+        cur.speech = Number(cur.speech) + dur;
+        if (accent) cur.accents.push(l.n);
+        return;
       }
+      if (cur) shots.push(cur);
+      cur = open(l, dur);
+      if (accent) cur.accents.push(l.n);
     });
     if (cur) shots.push(cur);
+    shots.forEach(function (sh) {
+      sh.screen = Math.max(Number(sh.speech), mn);
+      sh.hold = Math.max(0, Number(sh.screen) - Number(sh.speech));
+    });
     return shots;
   }
   function rhythmCheck(plan) {
@@ -820,9 +832,9 @@
     var shortN = [], longN = [], camN = [], transN = 0;
     var run = 0, prev = false;
     planShots(plan).forEach(function (sh) {
-      var d = Number(sh.end) - Number(sh.start);
-      if (d > 0 && d < mn) shortN.push(sh.n);
-      if (d > mx) longN.push(sh.n);
+      var d = Number(sh.speech);
+      if (d > mx) longN.push(sh.n + ' (سطر ' + sh.lines.join(', ') + ')');
+      if (Number(sh.screen) < mn) shortN.push(sh.n);
       var cam = sh.kind === 'camera';
       run = cam ? (prev ? run + 1 : 1) : 0;
       prev = cam;
@@ -832,7 +844,7 @@
     var lines = plan.lines || [];
     var budget = Number((r.transitions || {}).budget_per_video || 0);
     if (shortN.length) { res.ok = false; res.bad.push('لقطة أقصر من ' + mn + ' ث: لقطة ' + shortN.join(', ')); }
-    if (longN.length) { res.ok = false; res.bad.push('لقطة أطول من ' + mx + ' ث: لقطة ' + longN.join(', ')); }
+    if (longN.length) { res.ok = false; res.bad.push('كلام أطول من ' + mx + ' ث في لقطة واحدة، يتقسم عند نهاية كلمة: ' + longN.join(' · ')); }
     if (camN.length) { res.ok = false; res.bad.push('كاميرا متحركة ورا بعضها: لقطة ' + camN.join(', ')); }
     if (budget && transN > budget) { res.ok = false; res.bad.push('انتقالات ' + transN + ' والحد ' + budget); }
     var onVideo = (S.projStyles || []).filter(function (x) { return x.project_id === plan.project_id; });
