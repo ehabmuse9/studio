@@ -570,6 +570,9 @@
     var rr = await db.from('edit_plans').update({ lines: lines }).eq('id', pl.id);
     if (rr.error) { toast('فشل: ' + arErr(rr.error.message)); return; }
     pl.lines = lines;
+    var sh = planShots(pl);
+    var rs = await db.from('edit_plans').update({ shots: sh }).eq('id', pl.id);
+    if (!rs.error) { pl.shots = sh; }
     renderAll();
     toast('اتظبط: ' + used + ' من المكتبة · ' + gen + ' بالستايل');
   }
@@ -604,7 +607,7 @@
         '<div class="chips" style="margin-bottom:6px"><span class="chip' + (plan.planner === 'agent' ? ' st' : '') + '">الخطة: ' + (plan.planner === 'agent' ? 'وكيل' : 'قواعد') + '</span>' +
         '<span class="chip">' + (plan.planner === 'agent' ? 'كل سطر له عنصر ونية' : 'تقسيم آلي بالسكتات') + '</span></div>';
       var shotOf = {};
-      planShots(plan).forEach(function (sh) { shotOf[sh.lines[0]] = sh; });
+      ((plan.shots && plan.shots.length) ? plan.shots : planShots(plan)).forEach(function (sh) { shotOf[sh.lines[0]] = sh; });
       (plan.lines || []).forEach(function (l) {
         var src = '';
         if (l.src && l.src.by === 'library') {
@@ -834,7 +837,7 @@
     var mn = Number(ss.min || 0), mx = Number(ss.max || 999);
     var shortN = [], longN = [], camN = [], transN = 0;
     var run = 0, prev = false;
-    planShots(plan).forEach(function (sh) {
+    ((plan.shots && plan.shots.length) ? plan.shots : planShots(plan)).forEach(function (sh) {
       var d = Number(sh.speech);
       if (d > mx) longN.push(sh.n + ' (سطر ' + sh.lines.join(', ') + ')');
       if (Number(sh.screen) < mn) shortN.push(sh.n);
