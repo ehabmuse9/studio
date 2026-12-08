@@ -1,0 +1,3 @@
+# Tells the Supabase CLI which project this folder deploys to, so the
+# edge-deploy workflow does not have to link interactively.
+project_id = "pmasbjnnzkfrnqpolnzi"
