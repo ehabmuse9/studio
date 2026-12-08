@@ -595,7 +595,12 @@
       html += '<div class="empty">مفيش خطة على المشروع ده لسه. بتتعمل من تبويب الصوت، وبتظهر هنا زي ما هي.</div>';
     } else {
       html += '<div class="mini" style="margin-bottom:6px">' + esc(plan.engine || '') + ' · الطول ' + Number(plan.total_s || 0).toFixed(1) + ' ث</div>';
-      html += '<div class="chips" style="margin-bottom:6px"><span class="chip' + (plan.planner === 'agent' ? ' st' : '') + '">الخطة: ' + (plan.planner === 'agent' ? 'وكيل' : 'قواعد') + '</span>' +
+      var rchk = rhythmCheck(plan);
+      html += '<div class="chips" style="margin-bottom:6px">' +
+        (rchk.missing ? '<span class="chip">الإيقاع مش متسجل في الستايل</span>' : (rchk.ok ? '<span class="chip st">الإيقاع: متوافق</span>' : '<span class="chip">الإيقاع: ' + rchk.bad.length + ' مخالفة</span>')) +
+        '</div>' +
+        (rchk.bad || []).map(function (b) { return '<div class="mini" style="margin:0 0 2px 0">• ' + esc(b) + '</div>'; }).join('') +
+        '<div class="chips" style="margin-bottom:6px"><span class="chip' + (plan.planner === 'agent' ? ' st' : '') + '">الخطة: ' + (plan.planner === 'agent' ? 'وكيل' : 'قواعد') + '</span>' +
         '<span class="chip">' + (plan.planner === 'agent' ? 'كل سطر له عنصر ونية' : 'تقسيم آلي بالسكتات') + '</span></div>';
       (plan.lines || []).forEach(function (l) {
         var src = '';
@@ -766,6 +771,45 @@
     }).join("");
   }
 
+  function rhythmChips(r) {
+    var out = [];
+    var ss = r.shot_seconds || {};
+    if (ss.min || ss.max) out.push('لقطة ' + ss.min + '-' + ss.max + ' ث');
+    if (r.cut_on === 'phrase_end') out.push('القطع على نهاية الجملة');
+    if (r.camera && r.camera.mode === 'alternate') out.push('كاميرا بالتبادل (متحركة/ثابتة)');
+    if (r.transitions) out.push('انتقالات ' + ((r.transitions.allowed || []).length) + ' · حد ' + (r.transitions.budget_per_video || 0) + ' في الفيديو');
+    if (r.pacing) out.push('إيقاع: ' + r.pacing.join(' ← '));
+    if (r.one_style_per_video) out.push('ستايل واحد للفيديو');
+    return out.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('');
+  }
+  function rhythmCheck(plan) {
+    var r = (activeStyle().spec || {}).rhythm;
+    var res = { ok: true, bad: [] };
+    if (!r) { res.missing = true; return res; }
+    var lines = plan.lines || [];
+    var ss = r.shot_seconds || {};
+    var mn = Number(ss.min || 0), mx = Number(ss.max || 999);
+    var shortN = [], longN = [], camN = [], transN = 0;
+    var run = 0, prev = false;
+    lines.forEach(function (l) {
+      var d = Number(l.end || 0) - Number(l.start || 0);
+      if (d > 0 && d < mn) shortN.push(l.n);
+      if (d > mx) longN.push(l.n);
+      var cam = l.kind === 'camera';
+      run = cam ? (prev ? run + 1 : 1) : 0;
+      prev = cam;
+      if (cam && run > Number((r.camera || {}).moving_max_run || 1)) camN.push(l.n);
+      if (l.kind === 'effect') transN++;
+    });
+    var budget = Number((r.transitions || {}).budget_per_video || 0);
+    if (shortN.length) { res.ok = false; res.bad.push('لقطة أقصر من ' + mn + ' ث: سطر ' + shortN.join(', ')); }
+    if (longN.length) { res.ok = false; res.bad.push('لقطة أطول من ' + mx + ' ث: سطر ' + longN.join(', ')); }
+    if (camN.length) { res.ok = false; res.bad.push('كاميرا متحركة ورا بعضها: سطر ' + camN.join(', ')); }
+    if (budget && transN > budget) { res.ok = false; res.bad.push('انتقالات ' + transN + ' والحد ' + budget); }
+    var onVideo = (S.projStyles || []).filter(function (x) { return x.project_id === plan.project_id; });
+    if (r.one_style_per_video && onVideo.length > 1) { res.ok = false; res.bad.push('أكتر من ستايل على نفس الفيديو: ' + onVideo.length); }
+    return res;
+  }
   function rStyle() {
     if (!S.sel && S.projects.length) { S.sel = S.projects[0].id; rememberSel(); }
     var html = selBar() + '<h2 class="sec">الستايل البصري</h2>';
@@ -794,6 +838,7 @@
         '<div style="font-size:15px;font-weight:700">' + esc(st.name_ar || st.slug) + '</div>' +
         '<div class="mini">' + esc(st.name_en || '') + '</div>' +
         (st.summary_ar ? '<div class="meta" style="margin-top:6px;line-height:1.7">' + esc(st.summary_ar) + '</div>' : '') +
+        (spec.rhythm ? '<div class="chips" style="margin-top:8px">' + rhythmChips(spec.rhythm) + '</div>' : '<div class="mini" style="margin-top:8px">الإيقاع مش متسجل في الستايل</div>') +
         '</div>' +
         (S.sel ? '<button class="btn sm ' + (picked ? 'ghost' : 'pri') + '" data-act="' + (picked ? 'styledrop' : 'styleuse') + '" data-id="' + esc(st.id) + '">' +
           (picked ? 'شيله من الفيديو' : 'اختاره للفيديو') + '</button>' : '') +
