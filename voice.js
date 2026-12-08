@@ -73,8 +73,8 @@
     return (b / 1048576).toFixed(1) + ' ميجا';
   }
   function stateName(s) {
-    return ({ uploaded: 'مرفوع، مستني التنضيف', cleaning: 'بيتنضف', cleaned: 'اتنضف',
-      transcribing: 'بيتفرغ', transcribed: 'اتفرغ', planning: 'بيتبني خطة', done: 'خلص', failed: 'فشل' })[s] || (s || '—');
+    return ({ uploaded: 'مرفوع', cleaning: 'بيتجهز', cleaned: 'جاهز',
+      transcribing: 'بيتفرغ', transcribed: 'اتفرغ', planning: 'بيتبني خطة', done: 'جاهز للفيديو', failed: 'فشل' })[s] || (s || '—');
   }
   function presetName(p) {
     return ({ natural: 'طبيعي', normal: 'عادي', tight: 'مضغوط' })[p] || p;
@@ -123,10 +123,6 @@
       return 'سكتة ' + (i + 1) + ': ' + mmss1(x.start) + ' → ' + mmss1(x.end) + ' (' + (x.end - x.start).toFixed(1) + ' ثانية)';
     }).join(' · ');
     var cut = '';
-    if (t.cleaned_duration_ms) {
-      cut = 'بعد التنضيف (' + presetName(t.preset) + '): ' + mmss1(t.cleaned_duration_ms / 1000) +
-        ' · اتشال ' + (((t.duration_ms || 0) - t.cleaned_duration_ms) / 1000).toFixed(1) + ' ثانية';
-    }
     return '<div class="note" style="margin-top:8px"><b>الخط الزمني</b> · الطول ' + mmss1(total) +
       '<div style="position:relative;height:10px;border-radius:6px;background:#1d2733;margin:6px 0;overflow:hidden">' + bars + '</div>' +
       (lines || 'مفيش سكتات طويلة اتلقت') +
@@ -217,7 +213,7 @@
 
     var html = '<h2 class="sec">Voice Studio</h2>' +
       '<div class="card"><div class="nm">ارفع تسجيل خام</div>' +
-      '<div class="mini" style="margin-top:6px">WAV أو MP3 أو M4A من الموبايل. الأصل بيتحفظ زي ما هو ومش بيتعدل، والنسخة المنضفة بتتحفظ في ملف تاني.</div>' +
+      '<div class="mini" style="margin-top:6px">WAV أو MP3 أو M4A من الموبايل. ارفع الخام زي ما هو وسيبه — التنضيف وقص السكتات بيحصلوا لوحدهم وقت تجميع الفيديو.</div>' +
       '<label class="lbl" style="margin-top:10px">المشروع</label><select id="vs_proj">' + (opts || '<option value="">مفيش مشاريع</option>') + '</select>' +
       '<div class="row" style="margin-top:12px">' +
       '<label class="btn pri" for="vs_cam" style="text-align:center">سجّل دلوقتي</label>' +
@@ -246,13 +242,6 @@
           '<span class="chip">' + esc(when(t.created_at)) + '</span>' +
           '</div>' +
           '<div id="vs_player_' + esc(t.id) + '" style="margin-top:10px"><button class="btn sm" data-vs="play" data-id="' + esc(t.id) + '">شغّل الأصل</button></div>' +
-          '<div class="row" style="margin-top:10px">' +
-          '<select id="vs_preset_' + esc(t.id) + '"><option value="natural">طبيعي</option><option value="normal" selected>عادي</option><option value="tight">مضغوط</option></select>' +
-          '<button class="btn" data-vs="clean" data-id="' + esc(t.id) + '">نضّف</button>' +
-          '</div>' +
-          (t.cleaned_path ? '<div class="note" style="margin-top:8px">النسخة المنضفة (' + esc(presetName(t.preset)) + '): ' + esc(mmss((t.cleaned_duration_ms || 0) / 1000)) + ' · ' + esc(bytesTxt(t.cleaned_bytes)) +
-            ' · اتشال ' + esc(((t.duration_ms || 0) - (t.cleaned_duration_ms || 0)) > 0 ? (((t.duration_ms || 0) - (t.cleaned_duration_ms || 0)) / 1000).toFixed(1) + ' ثانية سكتة' : 'مفيش سكتة طويلة') + '</div>' +
-            '<div id="vs_clean_player_' + esc(t.id) + '" style="margin-top:8px"><button class="btn sm" data-vs="playclean" data-id="' + esc(t.id) + '">شغّل النسخة المنضفة</button></div>' : '') +
           planHtml(t) +
           tlHtml(t) +
           (t.transcript
@@ -266,7 +255,7 @@
       });
     }
 
-    html += '<div class="card"><div class="note">التنضيف بيشيل الضوضاء ويظبط المستوى ويقص السكتات الطويلة بس، والكلام مش بيتقص. «طبيعي» بيسيب وقفة أطول، و«مضغوط» بيقص أكتر. الأصل بيتحفظ دايمًا والمنضف بيتحفظ في ملف تاني. التنفيذ بيحصل في الـworker كل 5 دقايق، فالحالة بتتغير لوحدها بعد شوية.</div></div>';
+    html += '<div class="card"><div class="note">الخطوة عندك خطوة واحدة: ارفع التسجيل. بعد كده الخطة بتتحسب من الصوت، والسكتات بتتقص وقت تجميع الفيديو، والأصل بيتحفظ زي ما هو.</div></div>';
 
     box.innerHTML = html;
   }
