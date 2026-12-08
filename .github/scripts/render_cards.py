@@ -33,29 +33,38 @@ OCHRE = (0xD9, 0xC3, 0xA5)
 ACCENT = (0xB4, 0x53, 0x1F)
 MARGIN = 100
 FONT_DIRS = [
+    os.path.expanduser("~/.fonts"),
     "/usr/share/fonts/truetype/noto",
     "/usr/share/fonts/opentype/noto",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "fonts"),
 ]
 
 
-def _font(name):
-    """Find a font by file name across the known directories.
+def _font(names):
+    """First available font from a list of candidate file names.
 
-    The worker installs fonts-noto-core, which puts Noto Sans Arabic under
-    /usr/share/fonts/truetype/noto. If it is missing we stop with the file name
-    in the message rather than silently rendering Latin boxes.
+    The worker installs fonts-noto-core, which does not carry every weight, so
+    each role asks for the heaviest it can get and says which names it tried
+    when none of them exist rather than rendering Latin boxes.
     """
-    for d in FONT_DIRS:
-        p = os.path.normpath(os.path.join(d, name))
-        if os.path.exists(p):
-            return p
-    raise SystemExit("font missing: %s (looked in %s)" % (name, ", ".join(FONT_DIRS)))
+    if isinstance(names, str):
+        names = [names]
+    for name in names:
+        for d in FONT_DIRS:
+            p = os.path.normpath(os.path.join(d, name))
+            if os.path.exists(p):
+                return p
+    raise SystemExit("font missing: %s (looked in %s)"
+                     % (" / ".join(names), ", ".join(FONT_DIRS)))
 
 
-FONT_BOLD = _font("NotoSansArabic-Bold.ttf")
-FONT_BLACK = _font("NotoSansArabic-Black.ttf")
-FONT_MED = _font("NotoSansArabic-Medium.ttf")
+FONT_BLACK = _font(["NotoSansArabic-Black.ttf", "NotoSansArabic-ExtraBold.ttf",
+                    "NotoSansArabic-Bold.ttf", "NotoSansArabic-SemiBold.ttf",
+                    "NotoSansArabic-Regular.ttf"])
+FONT_BOLD = _font(["NotoSansArabic-Bold.ttf", "NotoSansArabic-SemiBold.ttf",
+                   "NotoSansArabic-Medium.ttf", "NotoSansArabic-Regular.ttf"])
+FONT_MED = _font(["NotoSansArabic-Medium.ttf", "NotoSansArabic-Regular.ttf",
+                  "NotoSansArabic-Bold.ttf"])
 
 
 def fit_font(path, text, max_width, start, floor=54):
