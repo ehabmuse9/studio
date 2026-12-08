@@ -488,24 +488,61 @@ def h_assemble(h, job):
     lines = {}
     for l in (plan.get("lines") or []):
         lines[int(l["n"])] = l
+    # Cards are typography, not photography: a shot whose first line has a card
+    # spec is a real source for that shot, rendered here, not a missing asset.
+    cards_spec = {}
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "cards.json"),
+                  encoding="utf-8") as cf:
+            for c in (json.load(cf).get("cards") or []):
+                cards_spec[int(c["line"])] = c
+    except FileNotFoundError:
+        cards_spec = {}
+
     ready, missing = [], []
     for sh in shots:
         first = int((sh.get("lines") or [0])[0])
         ln = lines.get(first) or {}
         s = ln.get("src") or {}
-        if s.get("by") != "library" or not s.get("asset_id"):
+        card = cards_spec.get(first)
+        if card:
+            ready.append((sh, None, first, card))
+        elif s.get("by") != "library" or not s.get("asset_id"):
             why = "marked for generation, no asset yet" if s.get("by") == "ai" else "no visual chosen"
             missing.append("shot %s (line %s): %s" % (sh.get("n"), first, why))
         else:
-            ready.append((sh, s["asset_id"], first))
+            ready.append((sh, s["asset_id"], first, None))
     if missing:
         raise RuntimeError("assembly stopped, %d of %d shots have no asset: %s"
                            % (len(missing), len(shots), "; ".join(missing)))
-    ids = ",".join('"%s"' % a for _, a, _ in ready)
-    arows = rows(h, "/rest/v1/assets?select=id,name,storage_path,drive_url,kind&id=in.(%s)" % ids)
+
+    carddir = os.path.join(work, "cards")
+    card_files = {}
+    todo = [c for _, _, _, c in ready if c]
+    if todo:
+        spec_path = os.path.join(work, "cards_spec.json")
+        with open(spec_path, "w", encoding="utf-8") as f:
+            json.dump({"cards": todo}, f, ensure_ascii=False)
+        rc = subprocess.run([sys.executable,
+                             os.path.join(os.path.dirname(os.path.abspath(__file__)), "render_cards.py"),
+                             "--spec", spec_path, "--out", carddir],
+                            capture_output=True, text=True)
+        if rc.returncode != 0:
+            raise RuntimeError("card render failed: %s"
+                               % ((rc.stderr or rc.stdout or "").strip()[-400:]))
+        for c in todo:
+            fp = os.path.join(carddir, "card_l%02d.png" % int(c["line"]))
+            if not os.path.exists(fp):
+                raise RuntimeError("card for line %s was not rendered: %s" % (c["line"], fp))
+            card_files[int(c["line"])] = fp
+
+    ids = ",".join('"%s"' % a for _, a, _, _ in ready if a)
+    arows = rows(h, "/rest/v1/assets?select=id,name,storage_path,drive_url,kind&id=in.(%s)" % ids) if ids else []
     byid = dict((a["id"], a) for a in arows)
     bad = []
-    for sh, aid, first in ready:
+    for sh, aid, first, card in ready:
+        if card:
+            continue
         a = byid.get(aid) or {}
         if not a.get("storage_path"):
             bad.append("shot %s (line %s): %s lives only in Drive, the worker cannot read it"
@@ -515,12 +552,16 @@ def h_assemble(h, job):
                            % (len(bad), "; ".join(bad[:8])))
     bucket = payload.get("bucket") or os.environ.get("ASSET_BUCKET") or "media"
     args, filters, labels = [], [], []
-    for i, (sh, aid, first) in enumerate(ready):
-        a = byid[aid]
-        sp = a["storage_path"]
-        local = os.path.join(work, "shot%02d%s" % (i, os.path.splitext(sp)[1] or ".png"))
-        with open(local, "wb") as f:
-            f.write(raw_get(h, "/storage/v1/object/%s/%s" % (bucket, sp)))
+    for i, (sh, aid, first, card) in enumerate(ready):
+        if card:
+            local = card_files[first]
+            sp = local
+        else:
+            a = byid[aid]
+            sp = a["storage_path"]
+            local = os.path.join(work, "shot%02d%s" % (i, os.path.splitext(sp)[1] or ".png"))
+            with open(local, "wb") as f:
+                f.write(raw_get(h, "/storage/v1/object/%s/%s" % (bucket, sp)))
         dur = float(sh.get("screen") or sh.get("speech") or 2.0)
         moving = bool(re.search(r"\.(mp4|mov|m4v|webm)$", sp, re.I))
         real = probe_seconds(local) if moving else 0.0
