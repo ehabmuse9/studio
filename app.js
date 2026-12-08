@@ -692,7 +692,7 @@
       var exp = g.expires_at ? ('تنتهي ' + when(g.expires_at)) : 'بدون نهاية';
       html += '<div class="it"><div class="body"><div class="nm">' + esc(memberName(g.user_id)) + ' · ' + esc(g.permission_key) + '</div>' +
         '<div class="chips"><span class="chip">' + esc(pr ? pr.title.slice(0, 40) : 'كل المشاريع') + '</span><span class="chip">' + esc(exp) + '</span></div></div>' +
-        '<div class="row"><button class="btn" data-act="revokeperm" data-id="' + esc(g.id) + '">اسحب</button></div></div>';
+        '<div class="row"><button class="btn' + (S.confirmGrant === g.id ? ' pri' : '') + '" data-act="revokeperm" data-id="' + esc(g.id) + '">' + (S.confirmGrant === g.id ? 'تأكيد السحب' : 'اسحب') + '</button></div></div>';
     });
     html += '</div>';
     el('tab-team').innerHTML = html;
@@ -700,7 +700,13 @@
 
   /* ---------------- 12. review: publishing requests + audit ---------------- */
   function rReview() {
-    var html = '<h2 class="sec">طلبات النشر <span class="mini">· ' + S.pubs.length + '</span></h2><div class="card list">';
+    var html = '<h2 class="sec">طلب نشر جديد</h2><div class="card">' +
+      '<div class="grid2"><div><label class="lbl">المشروع</label><select id="pb_proj">' + projOptions() + '</select></div>' +
+      '<div><label class="lbl">طريقة النشر</label><select id="pb_mode"><option value="upload">رفع للمراجعة (upload)</option><option value="direct">نشر مباشر (direct)</option></select></div></div>' +
+      '<div><label class="lbl">الكابشن</label><input id="pb_caption" placeholder="نص البوست"></div>' +
+      '<div class="row" style="margin-top:12px"><button class="btn pri" data-act="newpub">اعمل طلب نشر</button></div>' +
+      '<div class="note">الطلب بيتعمل draft على المشروع المختار. بعد كده تبعته للمراجعة وتوافق أو ترفض من نفس الشاشة.</div></div>';
+    html += '<h2 class="sec">طلبات النشر <span class="mini">· ' + S.pubs.length + '</span></h2><div class="card list">';
     if (!S.pubs.length) html += '<div class="empty">مفيش طلبات نشر</div>';
     S.pubs.slice(0, 40).forEach(function (v) {
       var pr = S.projects.filter(function (x) { return x.id === v.project_id; })[0];
@@ -709,7 +715,8 @@
         acts += '<button class="btn" data-act="submitpub" data-id="' + esc(v.id) + '">ابعت للمراجعة</button>';
       }
       if (v.status === 'in_review') {
-        acts += '<button class="btn pri" data-act="decidepub" data-id="' + esc(v.id) + '" data-dec="approved">موافقة</button>' +
+        acts += '<input id="pb_note_' + esc(v.id) + '" placeholder="ملاحظة (اختياري)" style="max-width:170px">' +
+                '<button class="btn pri" data-act="decidepub" data-id="' + esc(v.id) + '" data-dec="approved">موافقة</button>' +
                 '<button class="btn" data-act="decidepub" data-id="' + esc(v.id) + '" data-dec="rejected">رفض</button>';
       }
       html += '<div class="it"><div class="body"><div class="nm">' + esc(pr ? pr.title.slice(0, 50) : 'مشروع محذوف') + '</div>' +
@@ -919,15 +926,30 @@
       return;
     }
     if (a === 'revokeperm') {
-      if (!confirm('تسحب الصلاحية دي؟')) return;
+      if (S.confirmGrant !== id) {
+        S.confirmGrant = id; rTeam();
+        toast('اضغط «تأكيد السحب» تاني عشان تتم');
+        return;
+      }
+      S.confirmGrant = null;
       var rv = await rpc('revoke_permission', { p_grant: id });
-      if (rv !== null) { await loadAll(); toast('الصلاحية اتسحبت'); }
+      if (rv) { await loadAll(); toast('الصلاحية اتسحبت'); }
       return;
     }
     if (a === 'setrole') {
       var su = t.getAttribute('data-id');
       var okr = await rpc('set_member_role', { p_user: su, p_role: t.value });
       if (okr !== null) { await loadAll(); toast('الدور اتغير لـ ' + memberName(su)); }
+      return;
+    }
+    if (a === 'newpub') {
+      var np = el('pb_proj').value || '';
+      if (!np) { toast('اختار مشروع الأول'); return; }
+      var npc = (el('pb_caption').value || '').trim();
+      var npo = await rpc('create_publishing_request', {
+        p_project: np, p_caption: npc, p_mode: el('pb_mode').value
+      });
+      if (npo) { el('pb_caption').value = ''; await loadAll(); toast('الطلب اتعمل · ' + (npo.status || 'draft')); }
       return;
     }
     if (a === 'submitpub') {
@@ -937,7 +959,8 @@
     }
     if (a === 'decidepub') {
       var dec = t.getAttribute('data-dec');
-      var note = window.prompt(dec === 'approved' ? 'ملاحظة الموافقة (اختياري)' : 'سبب الرفض (اختياري)', '') || null;
+      var nEl = el('pb_note_' + id);
+      var note = nEl && nEl.value.trim() ? nEl.value.trim() : null;
       var dp = await rpc('approve_publishing_request', { p_request: id, p_decision: dec, p_note: note });
       if (dp) { await loadAll(); toast(dec === 'approved' ? 'تمت الموافقة' : 'تم الرفض'); }
       return;
