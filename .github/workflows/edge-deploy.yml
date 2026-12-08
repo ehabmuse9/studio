@@ -56,10 +56,7 @@ jobs:
             if [ $rc -ne 0 ]; then
               out2=$(supabase functions deploy "$name" --remote="$PROJECT_REF" $extra 2>&1)
               rc2=$?
-              out="--use-api rc=$rc
-$out
---plain rc=$rc2
-$out2"
+              out=$(printf '%s\n%s\n%s\n%s' "--use-api rc=$rc" "$out" "--plain rc=$rc2" "$out2")
               rc=$rc2
             fi
             {
