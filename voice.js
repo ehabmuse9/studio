@@ -204,6 +204,36 @@
     render();
   }
 
+  function transcriptHtml(t) {
+    if (!t.transcript) {
+      if (t.status === 'transcribing') {
+        return '<div class="note" style="margin-top:8px"><b>التفريغ</b> · بيتفرغ دلوقتي. الـworker بياخد التسجيل في أول دورة ليه.</div>';
+      }
+      return '<div class="row" style="margin-top:8px"><button class="btn sm" data-vs="transcribe" data-id="' + esc(t.id) + '">فرّغ التسجيل</button>' +
+        '<span class="mini">تفريغ مجاني على الـworker: توقيت لكل كلمة، والكلمات بتتظبط على السكربت بتاع المشروع.</span></div>';
+    }
+    var words = Array.isArray(t.words) ? t.words : [];
+    var st = t.align_stats || {};
+    var onScript = t.transcript_source === 'script';
+    var last = words.length ? words[words.length - 1] : null;
+    var chips = [];
+    if (words.length) chips.push(words.length + ' كلمة');
+    if (words.length && last && last.end != null) chips.push('لحد ' + mmss(last.end));
+    if (onScript && st.coverage != null) chips.push('متطابق مع السكربت ' + Math.round(st.coverage * 100) + '%');
+    chips.push(onScript ? 'الكتابة من السكربت' : 'من الصوت بس');
+    return '<div class="note" style="margin-top:8px"><b>التفريغ</b> · ' +
+      esc(t.transcript_engine === 'agent-read' ? 'وكيل الاستوديو' : (t.transcript_engine || '—')) +
+      '<div class="chips" style="margin-top:6px">' +
+      chips.map(function (c) { return '<span class="chip">' + esc(c) + '</span>'; }).join('') +
+      '</div>' +
+      '<div style="margin-top:8px;line-height:1.9">' + esc(t.transcript) + '</div>' +
+      (onScript && t.transcript_raw && t.transcript_raw !== t.transcript
+        ? '<div class="mini" style="margin-top:8px">اللي السمع سمعه: ' + esc(String(t.transcript_raw).slice(0, 220)) + '</div>'
+        : '') +
+      '<div class="row" style="margin-top:8px"><button class="btn sm" data-vs="transcribe" data-id="' + esc(t.id) + '">أعد التفريغ</button></div>' +
+      '</div>';
+  }
+
   function render() {
     var box = el('tab-voice');
     if (!box) return;
@@ -244,12 +274,7 @@
           '<div id="vs_player_' + esc(t.id) + '" style="margin-top:10px"><button class="btn sm" data-vs="play" data-id="' + esc(t.id) + '">شغّل الأصل</button></div>' +
           planHtml(t) +
           tlHtml(t) +
-          (t.transcript
-            ? '<div class="note" style="margin-top:8px"><b>التفريغ</b> · ' + esc(t.transcript_engine === 'agent-read' ? 'وكيل الاستوديو' : (t.transcript_engine || '—')) +
-              ' · من غير توقيتات على مستوى الكلمة' +
-              '<div style="margin-top:6px;line-height:1.9">' + esc(t.transcript) + '</div></div>'
-            : '<div class="row" style="margin-top:8px"><button class="btn sm" data-vs="transcribe" data-id="' + esc(t.id) + '">فرّغ التسجيل</button>' +
-              '<span class="mini">التفريغ مجاني، بيمشيه وكيل الاستوديو من غير أي مفتاح مدفوع. مفيش توقيتات على مستوى الكلمة.</span></div>') +
+          transcriptHtml(t) +
           (t.error ? '<div class="note warn" style="margin-top:8px">' + esc(String(t.error).slice(0, 200)) + '</div>' : '') +
           '</div>';
       });
@@ -333,11 +358,23 @@
     }
     if (t.getAttribute('data-vs') === 'transcribe') {
       t.disabled = true;
-      rest('voice_takes?id=eq.' + encodeURIComponent(id), {
-        method: 'PATCH', headers: { Prefer: 'return=minimal' },
-        body: JSON.stringify({ status: 'transcribing' })
+      rest('commands', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          kind: 'transcribe',
+          project_id: take.project_id,
+          label: 'تفريغ ' + (take.original_name || 'تسجيل'),
+          payload: { take_id: id },
+          status: 'queued'
+        })
       }).then(function () {
-        toast('التسجيل اتحط في قائمة التفريغ. وكيل الاستوديو بيفرّغه ويرجعه هنا.');
+        return rest('voice_takes?id=eq.' + encodeURIComponent(id), {
+          method: 'PATCH', headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify({ status: 'transcribing', error: null })
+        });
+      }).then(function () {
+        toast('التفريغ في الطابور. الـworker بياخده في الدورة الجاية (كل 5 دقايق).');
         return load();
       }).then(function () { render(); }).catch(function (err) {
         t.disabled = false;
