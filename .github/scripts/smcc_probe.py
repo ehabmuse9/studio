@@ -38,6 +38,20 @@ def step(label, sql):
     return out
 
 
+def clear_probe_state():
+    """Delete every row a previous probe run could have left, in FK-safe order."""
+    for sql in (
+        "delete from public.team_invites where email = '%s' or accepted_by = '%s'" % (PROBE_EMAIL, PROBE_USER),
+        "delete from public.audit_log where user_id = '%s'" % PROBE_USER,
+        "delete from public.permission_grants where user_id = '%s'" % PROBE_USER,
+        "delete from public.user_roles where user_id = '%s'" % PROBE_USER,
+        "delete from public.profiles where user_id = '%s'" % PROBE_USER,
+        "delete from auth.users where id = '%s'" % PROBE_USER,
+    ):
+        q(sql)
+    print("probe state cleared", flush=True)
+
+
 def main():
     PROBE_FN = r"""
     create or replace function public.__probe_as(p_uid uuid, p_sql text)
@@ -61,6 +75,7 @@ def main():
     end $fn$;
     """
 
+    clear_probe_state()
     step("install probe helper", PROBE_FN)
     # even if this process is killed before the finally runs, no signed-in user can call it
     step("lock helper to postgres", "revoke all on function public.__probe_as(uuid, text) from public")
@@ -84,7 +99,9 @@ def main():
     # ---- a member with no grants ----
     step("invite the probe user", "insert into public.team_invites (email, role_key, token_hash, invited_by, expires_at) "
          "values ('%s','member','probe-token-hash','%s', now() + interval '1 hour') "
-         "on conflict (token_hash) do nothing" % (PROBE_EMAIL, OWNER))
+         "on conflict (token_hash) do update set email = excluded.email, role_key = excluded.role_key, "
+         "expires_at = excluded.expires_at, accepted_at = null, accepted_by = null"
+         % (PROBE_EMAIL, OWNER))
     step("create auth user", "insert into auth.users (id, instance_id, aud, role, email, encrypted_password, "
          "email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data) values "
          "('%s','00000000-0000-0000-0000-000000000000','authenticated','authenticated','%s','', now(), now(), now(), '{}'::jsonb, '{}'::jsonb) "
@@ -116,8 +133,7 @@ def main():
     step("owner scripts (unchanged)", "select public.__probe_as('%s', 'select count(*) as c from public.script_versions')" % OWNER)
 
     # ---- cleanup ----
-    step("delete probe user", "delete from auth.users where id = '%s'" % PROBE_USER)
-    step("delete probe invite", "delete from public.team_invites where email = '%s'" % PROBE_EMAIL)
+    clear_probe_state()
     step("drop probe helper", "drop function if exists public.__probe_as(uuid, text)")
     step("final counts", "select (select count(*) from public.projects) as projects, "
          "(select count(*) from public.script_versions) as scripts, "
@@ -137,4 +153,8 @@ _drop_helper()  # clear any stale copy left by an earlier run
 try:
     main()
 finally:
+    try:
+        clear_probe_state()
+    except SystemExit as e:
+        print("WARNING: probe state clear failed: %s" % e, flush=True)
     _drop_helper()  # runs on failure, timeout and crash, not just on success
