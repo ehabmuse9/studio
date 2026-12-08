@@ -7,15 +7,10 @@ alter table public.voice_takes add column if not exists transcript_source text n
 alter table public.voice_takes add column if not exists align_stats jsonb not null default '{}'::jsonb;
 alter table public.voice_takes add column if not exists words_raw jsonb not null default '[]'::jsonb;
 
-do $do$
-begin
-  if not exists (select 1 from pg_constraint where conname = 'voice_takes_transcript_source_check') then
-    alter table public.voice_takes
-      add constraint voice_takes_transcript_source_check
-      check (transcript_source in ('asr','script'));
-  end if;
-end
-$do$;
+alter table public.voice_takes drop constraint if exists voice_takes_transcript_source_check;
+alter table public.voice_takes
+  add constraint voice_takes_transcript_source_check
+  check (transcript_source in ('asr','script','agent'));
 
 comment on column public.voice_takes.transcript is 'shown text: script spelling when transcript_source = script';
 comment on column public.voice_takes.transcript_raw is 'what faster-whisper heard, untouched';
