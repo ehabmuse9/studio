@@ -30,10 +30,8 @@ jobs:
         with:
           version: latest
 
-      - name: What the CLI supports
-        run: |
-          supabase --version
-          supabase functions deploy --help | head -60 || true
+      - name: CLI version
+        run: supabase --version
 
       - name: Deploy every function that exists
         env:
@@ -48,9 +46,9 @@ jobs:
             extra=""
             [ "$name" = "tiktok-auth-callback" ] && extra="--no-verify-jwt"
             echo "::group::deploy $name"
-            if supabase functions deploy "$name" --project-ref "$PROJECT_REF" $extra --use-api; then
+            if supabase functions deploy "$name" --remote="$PROJECT_REF" $extra --use-api; then
               echo "deployed $name (management api)"
-            elif supabase functions deploy "$name" --project-ref "$PROJECT_REF" $extra; then
+            elif supabase functions deploy "$name" --remote="$PROJECT_REF" $extra; then
               echo "deployed $name (local bundle)"
             else
               echo "FAILED $name"
