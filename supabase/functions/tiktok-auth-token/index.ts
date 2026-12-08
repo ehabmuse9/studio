@@ -1,7 +1,7 @@
 // tiktok-auth-token
 // Signed-in user only, plus one scheduler path guarded by a shared secret whose
 // SHA-256 lives in public.app_secrets (the secret itself is in Vault).
-// actions: status | refresh | me | probe | dryrun_refresh | disconnect
+// actions: status | refresh | me | probe | dryrun_refresh | channel | disconnect
 //
 // Refresh rotates the refresh token. TikTok invalidates the previous refresh
 // token as soon as a new one is issued, so every write is a compare-and-swap on
@@ -135,6 +135,54 @@ async function callUserInfo(accessToken) {
   return { status: r.status, body: body };
 }
 
+
+// ---- read-only channel numbers -------------------------------------------
+// Display API only. No writes anywhere in this path.
+const PROFILE_FIELDS = "open_id,union_id,display_name,avatar_url,follower_count,following_count,likes_count,video_count";
+const VIDEO_FIELDS = "id,title,video_description,duration,cover_image_url,share_url,create_time,view_count,like_count,comment_count,share_count";
+const CHANNEL_SCOPES = ["user.info.basic", "user.info.stats", "video.list"];
+
+async function fetchChannel(accessToken) {
+  const auth = { Authorization: "Bearer " + accessToken, "Cache-Control": "no-store" };
+
+  const pRes = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=" + PROFILE_FIELDS, { headers: auth });
+  let pBody = {};
+  try { pBody = await pRes.json(); } catch (_e) { pBody = {}; }
+  const pErr = (pBody && pBody.error) ? pBody.error : {};
+  if (pRes.status === 401 && String(pErr.code || "").indexOf("access_token") === 0) return { unauthorized: true };
+  if (pErr.code && pErr.code !== "ok") {
+    return {
+      scopeMissing: /scope/i.test(String(pErr.code)),
+      missing: ["user.info.stats"],
+      code: pErr.code,
+      detail: pErr.message,
+      log_id: pErr.log_id,
+    };
+  }
+  const profile = (pBody.data && pBody.data.user) ? pBody.data.user : null;
+  if (!profile) return { error: true, detail: "no profile in the response", code: null };
+
+  const vRes = await fetch("https://open.tiktokapis.com/v2/video/list/?fields=" + VIDEO_FIELDS, {
+    method: "POST",
+    headers: Object.assign({ "Content-Type": "application/json" }, auth),
+    body: JSON.stringify({ max_count: 20 }),
+  });
+  let vBody = {};
+  try { vBody = await vRes.json(); } catch (_e) { vBody = {}; }
+  const vErr = (vBody && vBody.error) ? vBody.error : {};
+  if (vErr.code && vErr.code !== "ok") {
+    return {
+      scopeMissing: /scope/i.test(String(vErr.code)),
+      missing: ["video.list"],
+      code: vErr.code,
+      detail: vErr.message,
+      log_id: vErr.log_id,
+    };
+  }
+  const videos = (vBody.data && vBody.data.videos) ? vBody.data.videos : [];
+  return { profile: profile, videos: videos };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 
@@ -257,6 +305,30 @@ Deno.serve(async (req) => {
       return json({ error: out.error, detail: out.detail, log_id: out.log_id }, 400);
     }
     return json(out);
+  }
+
+  if (action === "channel") {
+    if (!row || !row.refresh_token) return json({ error: "not_connected" }, 400);
+    const have = String(row.scope || "").split(/[,\s]+/).filter(Boolean);
+    const missing = CHANNEL_SCOPES.filter(function (s) { return have.indexOf(s) === -1; });
+    if (missing.length) {
+      return json({ error: "needs_scope", missing: missing, have: have, scope: row.scope || null });
+    }
+    let cur = row;
+    let out = await fetchChannel(cur.access_token);
+    if (out.unauthorized) {
+      const r2 = await doRefresh(admin, cur, clientKey, clientSecret);
+      if (!r2.ok) return json({ error: r2.error, detail: r2.detail, log_id: r2.log_id }, 400);
+      cur = await load();
+      out = await fetchChannel(cur.access_token);
+    }
+    if (out.scopeMissing) {
+      return json({ error: "needs_scope", missing: out.missing || CHANNEL_SCOPES, have: have, scope: row.scope || null, tiktok_code: out.code || null });
+    }
+    if (out.error || !out.profile) {
+      return json({ error: "tiktok_error", code: out.code || null, detail: out.detail || "", log_id: out.log_id || null }, 502);
+    }
+    return json({ profile: out.profile, videos: out.videos, scope: cur.scope, fetched_at: new Date().toISOString() });
   }
 
   // Read-only probe: proves the rejection path without touching the stored row.
