@@ -12,7 +12,9 @@ Runs inside GitHub Actions with SUPABASE_ACCESS_TOKEN in the environment only.
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -31,7 +33,7 @@ BROWSER_REASON = ("needs an open browser session (Google Flow / Muse). "
 MONEY_REASON = ("needs his approval first: it publishes to his account or spends credits. "
                 "Nothing is spent or published automatically.")
 
-CAPABILITIES = ["idea", "critique", "polish", "file_check", "status_update",
+CAPABILITIES = ["idea", "critique", "polish", "audio_clean", "file_check", "status_update",
                 "backup_manifest", "housekeeping"]
 HANDLED = CAPABILITIES
 
@@ -225,9 +227,89 @@ def h_polish(h, job):
             "note": "proposal only; the project row was not changed", "at": now()}
 
 
+# ---------------------------------------------------------------- audio
+PRESETS = {
+    "natural": {"stop": 1.2, "thr": -34, "room": 0.5},
+    "normal":  {"stop": 0.7, "thr": -32, "room": 0.35},
+    "tight":   {"stop": 0.45, "thr": -30, "room": 0.2},
+}
+
+
+def raw_get(h, path):
+    req = urllib.request.Request(BASE + path, headers=h)
+    with urllib.request.urlopen(req, timeout=180) as r:
+        return r.read()
+
+
+def raw_upload(h, path, data, ctype):
+    hh = dict(h)
+    hh["Content-Type"] = ctype
+    hh["x-upsert"] = "true"
+    req = urllib.request.Request(BASE + path, data=data, method="POST", headers=hh)
+    with urllib.request.urlopen(req, timeout=300) as r:
+        return r.status
+
+
+def probe_seconds(path):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                          "-of", "csv=p=0", path], capture_output=True, text=True, check=True)
+    try:
+        return float(out.stdout.strip())
+    except ValueError:
+        return 0.0
+
+
+def h_audio_clean(h, job):
+    """Denoise, normalise and cut only long silences. The original is never modified."""
+    payload = job.get("payload") or {}
+    take_id = payload.get("take_id")
+    preset = payload.get("preset") or "normal"
+    if not take_id:
+        raise ValueError("audio_clean needs payload.take_id")
+    if preset not in PRESETS:
+        raise ValueError("unknown preset: %s" % preset)
+    found = rows(h, "/rest/v1/voice_takes?select=*&id=eq.%s" % take_id)
+    if not found:
+        raise ValueError("take %s not found" % take_id)
+    take = found[0]
+    src_path = take["storage_path"]
+    patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id,
+          {"status": "cleaning", "updated_at": now()})
+    p = PRESETS[preset]
+    work = tempfile.mkdtemp(prefix="voice-")
+    ext = os.path.splitext(src_path)[1] or ".bin"
+    src = os.path.join(work, "original" + ext)
+    dst = os.path.join(work, "cleaned.mp3")
+    with open(src, "wb") as f:
+        f.write(raw_get(h, "/storage/v1/object/voice/" + src_path))
+    chain = ("highpass=f=90,afftdn=nf=-25,loudnorm=I=-16:TP=-1.5:LRA=11,"
+             "silenceremove=start_periods=1:start_silence=0.2:start_threshold=%sdB:"
+             "stop_periods=-1:stop_duration=%s:stop_threshold=%sdB:stop_silence=%s"
+             % (p["thr"], p["stop"], p["thr"], p["room"]))
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", src,
+                    "-af", chain, "-ar", "44100", "-ac", "1",
+                    "-c:a", "libmp3lame", "-b:a", "128k", dst],
+                   capture_output=True, text=True, check=True)
+    before = probe_seconds(src)
+    after = probe_seconds(dst)
+    with open(dst, "rb") as f:
+        data = f.read()
+    out_path = "%s/cleaned-%s.mp3" % (os.path.dirname(src_path), os.path.basename(dst))
+    raw_upload(h, "/storage/v1/object/voice/" + out_path, data, "audio/mpeg")
+    patch(h, "/rest/v1/voice_takes?id=eq.%s" % take_id,
+          {"status": "cleaned", "preset": preset, "cleaned_path": out_path,
+           "cleaned_bytes": len(data), "cleaned_duration_ms": int(round(after * 1000)),
+           "error": None, "updated_at": now()})
+    return {"take": take_id, "preset": preset, "before_s": round(before, 2),
+            "after_s": round(after, 2), "removed_s": round(before - after, 2),
+            "cleaned_path": out_path, "cleaned_bytes": len(data),
+            "original_kept": src_path}
+
+
 HANDLERS = {"file_check": h_file_check, "status_update": h_status_update,
             "backup_manifest": h_backup_manifest, "housekeeping": h_housekeeping,
-            "idea": h_idea, "critique": h_critique, "polish": h_polish}
+            "idea": h_idea, "critique": h_critique, "polish": h_polish,
+            "audio_clean": h_audio_clean}
 
 
 # ---------------------------------------------------------------- queue
