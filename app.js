@@ -183,7 +183,8 @@
       one('permissions', function (q) { return q.order('key'); }),
       one('roles', function (q) { return q.order('key'); }),
       one('publishing_requests', function (q) { return q.order('created_at', { ascending: false }).limit(100); }),
-      one('publishing_approvals', function (q) { return q.order('created_at', { ascending: false }).limit(100); })
+      one('publishing_approvals', function (q) { return q.order('created_at', { ascending: false }).limit(100); }),
+      one('edit_plans', function (q) { return q.order('created_at', { ascending: false }).limit(60); })
     ]);
     S.projects = lists[0]; S.assets = lists[1]; S.cats = lists[2]; S.identity = lists[3];
     S.ideas = lists[4]; S.scripts = lists[5]; S.scenes = lists[6]; S.outputs = lists[7];
@@ -191,7 +192,7 @@
     S.workers = lists[12]; S.results = lists[13];
     S.profiles = lists[14]; S.userRoles = lists[15]; S.grants = lists[16];
     S.invites = lists[17]; S.perms = lists[18]; S.roles = lists[19];
-    S.pubs = lists[20]; S.approvals = lists[21];
+    S.pubs = lists[20]; S.approvals = lists[21]; S.plans = lists[22];
     S.styles = S.styles || []; S.projStyles = S.projStyles || [];
     S.loadedAt = new Date();
     var bad = S.errors.length;
@@ -270,6 +271,16 @@
     var res = await db.from(table).delete().eq('id', id);
     if (res.error) { fail('delete ' + table, res.error); return null; }
     return true;
+  }
+  function mmss1(v) {
+    var x = Math.max(0, Number(v) || 0);
+    var m = Math.floor(x / 60);
+    var r = x - m * 60;
+    return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1);
+  }
+  function planKind(k) {
+    return ({ still: 'لقطة ثابتة', camera: 'حركة كاميرا', video: 'فيديو', effect: 'تأثير',
+      sound: 'صوت/موسيقى', caption: 'كابشن' })[k] || (k || '—');
   }
   function relTime(m) {
     if (m < 1) return 'دلوقتي';
@@ -533,6 +544,22 @@
       '<button class="btn" data-act="queue" data-kind="flow">تشغيل Flow</button>' +
       '<button class="btn" data-act="queue" data-kind="voice">توليد صوت</button></div>' +
       '<div class="note warn">Flow وMuse محتاجين جلسة متصفح. الأوامر بتتسجل في commands والـworker بيلقطها، بس Flow وMuse محتاجين جلسة متصفح فبيوقفوا لحد ما حد يشغّلهم. مفيش كريدت بيتصرف من غير موافقة.</div></div>';
+    var plan = (S.plans || []).filter(function (p) { return p.project_id === S.sel; })[0];
+    html += '<h2 class="sec">خطة المونتاج <span class="mini">· ' + ((plan && plan.lines) ? plan.lines.length : 0) + ' سطر</span></h2><div class="card">';
+    if (!plan) {
+      html += '<div class="empty">مفيش خطة على المشروع ده لسه. بتتعمل من تبويب الصوت، وبتظهر هنا زي ما هي.</div>';
+    } else {
+      html += '<div class="mini" style="margin-bottom:6px">' + esc(plan.engine || '') + ' · الطول ' + Number(plan.total_s || 0).toFixed(1) + ' ث</div>';
+      (plan.lines || []).forEach(function (l) {
+        html += '<div class="row" style="align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px">' +
+          '<span class="chip">' + esc(mmss1(l.start)) + ' → ' + esc(mmss1(l.end)) + '</span>' +
+          '<span class="chip">' + esc(planKind(l.kind)) + '</span>' +
+          '<span class="mini">«' + esc(l.anchor) + '»</span>' +
+          '<button class="btn sm" data-act="delline" data-id="' + esc(plan.id) + '" data-n="' + esc(l.n) + '">امسح</button>' +
+          '</div>';
+      });
+    }
+    html += '<div class="note">الخطة محفوظة على المشروع نفسه، والصوت والإنتاج بيقروا نفس السطر — مفيش نسخة تانية.</div></div>';
     html += '<h2 class="sec">المخرجات <span class="mini">· ' + outs.length + '</span></h2><div class="card list">';
     if (!outs.length) html += '<div class="empty">مفيش مخرجات مسجّلة</div>';
     outs.forEach(function (o) {
@@ -938,6 +965,18 @@
       return;
     }
     if (a === 'selproj') { S.sel = t.value || null; rememberSel(); renderAll(); return; }
+    if (a === 'delline') {
+      var pl = (S.plans || []).filter(function (x) { return x.id === id; })[0];
+      if (!pl) return;
+      var nn = Number(t.getAttribute('data-n'));
+      var left = (pl.lines || []).filter(function (l) { return Number(l.n) !== nn; });
+      var rr = await db.from('edit_plans').update({ lines: left }).eq('id', id);
+      if (rr.error) { toast('فشل: ' + arErr(rr.error.message)); return; }
+      pl.lines = left;
+      rProd();
+      toast('اتمسح السطر ' + nn + ' · الباقي ' + left.length + ' سطر');
+      return;
+    }
     if (a === 'styleload') { stylesState.tried = false; stylesState.missing = false; await loadStyles(); rStyle(); return; }
     if (a === 'styleuse') {
       if (!S.sel) { toast('اختار مشروع الأول'); return; }
