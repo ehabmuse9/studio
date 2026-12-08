@@ -17,15 +17,16 @@ import argparse, json, os, re, sys, urllib.request, urllib.error
 
 SB = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
 KEY = os.environ.get("SUPABASE_KEY") or ""
+ANON = os.environ.get("SUPABASE_ANON") or KEY
 if not SB or not KEY:
-    sys.exit("set SUPABASE_URL and SUPABASE_KEY")
+    sys.exit("set SUPABASE_URL and SUPABASE_KEY (SUPABASE_ANON too when KEY is a user token)")
 
 
 def call(path, method="GET", body=None):
     req = urllib.request.Request(
         SB + path, method=method,
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"apikey": KEY, "Authorization": "Bearer " + KEY,
+        headers={"apikey": ANON, "Authorization": "Bearer " + KEY,
                  "Content-Type": "application/json", "Prefer": "return=representation"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
