@@ -28,13 +28,30 @@ audio = get(base + "/storage/v1/object/voice/" + TAKE, {"Authorization": "Bearer
 open("/tmp/take.ogg", "wb").write(audio)
 print("downloaded bytes:", len(audio))
 
+# Bias the recogniser toward his own words: the script he recorded is the best
+# prompt we have. Read it with the service key, never hard-coded in the repo.
+PROJECT = os.environ.get("ASR_PROJECT_ID", "3edcf19f-20be-40d0-a293-3f58ce9ca91b")
+prompt = os.environ.get("ASR_PROMPT", "")
+if not prompt and PROJECT:
+    try:
+        rows = json.loads(get(base + "/rest/v1/script_versions?select=body&project_id=eq." + PROJECT +
+                              "&order=version.desc&limit=1",
+                              {"apikey": key, "Authorization": "Bearer " + key}))
+        if rows:
+            prompt = (rows[0].get("body") or "")[:900]
+    except Exception as e:
+        print("script fetch failed:", e)
+print("prompt_chars", len(prompt))
+
+
 from faster_whisper import WhisperModel
 t0 = time.time()
 model = WhisperModel(MODEL, device="cpu", compute_type="int8", download_root=os.path.expanduser("~/.cache/whisper"))
 t_load = time.time() - t0
 t1 = time.time()
 segments, info = model.transcribe("/tmp/take.ogg", language="ar", beam_size=5,
-                                  word_timestamps=True, vad_filter=False)
+                                  word_timestamps=True, vad_filter=False,
+                                  initial_prompt=(prompt or None))
 segs = []
 words = []
 for s in segments:
@@ -65,6 +82,7 @@ if summary_path:
         fh.write("## ASR probe\n\n")
         fh.write("| metric | value |\n|---|---|\n")
         fh.write("| model | %s |\n" % MODEL)
+        fh.write("| prompt chars | %d |\n" % len(prompt))
         fh.write("| audio seconds | %.2f |\n" % info.duration)
         fh.write("| load seconds | %.1f |\n" % t_load)
         fh.write("| transcribe seconds | %.1f |\n" % t_run)
