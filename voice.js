@@ -220,7 +220,9 @@
     if (words.length) chips.push(words.length + ' كلمة');
     if (words.length && last && last.end != null) chips.push('لحد ' + mmss(last.end));
     if (onScript && st.coverage != null) chips.push('متطابق مع السكربت ' + Math.round(st.coverage * 100) + '%');
-    chips.push(onScript ? 'الكتابة من السكربت' : 'من الصوت بس');
+    if (t.transcript_source === 'agent') chips.push('مصحّح من وكيل الاستوديو');
+    else if (onScript) chips.push('الكتابة من السكربت');
+    else chips.push('مسودة من الصوت · محتاجة تصحيح قبل الكابشن');
     return '<div class="note" style="margin-top:8px"><b>التفريغ</b> · ' +
       esc(t.transcript_engine === 'agent-read' ? 'وكيل الاستوديو' : (t.transcript_engine || '—')) +
       '<div class="chips" style="margin-top:6px">' +
