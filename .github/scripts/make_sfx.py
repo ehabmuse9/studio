@@ -4,6 +4,7 @@ Everything is synthesised here, tuned to the scene's own timings, and kept well
 under his voice. The point is rhythm, not effects.
 """
 import json
+import sys
 import wave
 
 import numpy as np
@@ -11,7 +12,9 @@ import numpy as np
 SR = 44100
 RNG = np.random.default_rng(11)
 
-spec = json.load(open("/downloads/motion/scene_v3.json", encoding="utf-8"))
+SCENE = sys.argv[1] if len(sys.argv) > 1 else "/downloads/motion/scene_v3.json"
+OUT = sys.argv[2] if len(sys.argv) > 2 else "/downloads/motion/sfx.wav"
+spec = json.load(open(SCENE, encoding="utf-8"))
 DUR = float(spec["duration"])
 N = int(SR * DUR)
 
@@ -103,19 +106,19 @@ for t in CARDS:
     place(whoosh(0.22), t - 0.22, -18.0)
 
 # a rise into the vote card
-VOTE = 13.30
-place(rise(1.0), VOTE - 1.0, -17.0)
+FIRST = min(CARDS)
+place(rise(1.0), FIRST - 1.0, -17.0)
 # a short lift into the insert card
-place(whoosh(0.30), 16.02 - 0.30, -18.5)
+
 
 # a tail under the last line, fading to the end
-place(tail(1.35), 17.05, -17.0)
+place(tail(1.35), DUR - 1.35, -17.0)
 
 # stereo: ticks slightly right, low end centred
 left = out.copy()
 right = out.copy()
 pcm = (np.stack([left, right], axis=1) * 32767).astype("<i2")
-with wave.open("/downloads/motion/sfx.wav", "wb") as w:
+with wave.open(OUT, "wb") as w:
     w.setnchannels(2)
     w.setsampwidth(2)
     w.setframerate(SR)
