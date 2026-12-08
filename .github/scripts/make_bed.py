@@ -3,12 +3,15 @@
 No third-party track, so no licence to check: it is synthesised here, tuned to the
 beat's tempo, and mixed under his voice with ducking.
 """
+import sys
 import wave
 
 import numpy as np
 
 SR = 44100
-DUR = 18.4
+DUR = float(sys.argv[1]) if len(sys.argv) > 1 else 18.4
+PAD_FROM = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0
+OUT = sys.argv[3] if len(sys.argv) > 3 else "bed.wav"
 BPM = 94.0
 BEAT = 60.0 / BPM
 BAR = 4 * BEAT
@@ -75,8 +78,9 @@ nbars = int(np.ceil(DUR / BAR)) + 1
 for b in range(nbars):
     at = b * BAR
     ch = PROG[b % 4]
-    add(pad(ch, BAR * 0.98), at, 0.85)
-    add(bass(ch[0] / 2.0, BAR * 0.92), at, 0.75)
+    if at + BAR > PAD_FROM:
+        add(pad(ch, BAR * 0.98), at, 0.85)
+        add(bass(ch[0] / 2.0, BAR * 0.92), at, 0.75)
     for k in range(4):
         bt = at + k * BEAT
         if k in (0, 2):
@@ -103,9 +107,9 @@ R *= env
 
 data = np.stack([L, R], axis=1)
 pcm = (np.clip(data, -1, 1) * 32767).astype("<i2")
-with wave.open("bed.wav", "wb") as w:
+with wave.open(OUT, "wb") as w:
     w.setnchannels(2)
     w.setsampwidth(2)
     w.setframerate(SR)
     w.writeframes(pcm.tobytes())
-print("wrote bed.wav %.2fs %d BPM peak %.2f" % (DUR, BPM, float(np.abs(data).max())))
+print("wrote %s %.2fs %d BPM peak %.2f" % (OUT, DUR, BPM, float(np.abs(data).max())))
