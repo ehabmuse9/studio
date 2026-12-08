@@ -83,6 +83,37 @@
     return String(n || 'take').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60);
   }
 
+  function mmss1(v) {
+    var x = Math.max(0, Number(v) || 0);
+    var m = Math.floor(x / 60);
+    var r = x - m * 60;
+    return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1);
+  }
+  function tlHtml(t) {
+    var meta = t.transcript_json || {};
+    var sil = meta.silences || [];
+    if (!sil.length && !t.cleaned_path) return '';
+    var total = ((t.duration_ms || 0) / 1000) || meta.duration_s || 1;
+    var bars = sil.map(function (x) {
+      var left = (x.start / total) * 100;
+      var w = ((x.end - x.start) / total) * 100;
+      return '<span title="سكتة ' + mmss1(x.start) + ' → ' + mmss1(x.end) + '" style="position:absolute;left:' + left.toFixed(2) + '%;width:' + w.toFixed(2) + '%;top:0;bottom:0;background:#f0b400;opacity:.85"></span>';
+    }).join('');
+    var lines = sil.map(function (x, i) {
+      return 'سكتة ' + (i + 1) + ': ' + mmss1(x.start) + ' → ' + mmss1(x.end) + ' (' + (x.end - x.start).toFixed(1) + ' ثانية)';
+    }).join(' · ');
+    var cut = '';
+    if (t.cleaned_duration_ms) {
+      cut = 'بعد التنضيف (' + presetName(t.preset) + '): ' + mmss1(t.cleaned_duration_ms / 1000) +
+        ' · اتشال ' + (((t.duration_ms || 0) - t.cleaned_duration_ms) / 1000).toFixed(1) + ' ثانية';
+    }
+    return '<div class="note" style="margin-top:8px"><b>الخط الزمني</b> · الطول ' + mmss1(total) +
+      '<div style="position:relative;height:10px;border-radius:6px;background:#1d2733;margin:6px 0;overflow:hidden">' + bars + '</div>' +
+      (lines || 'مفيش سكتات طويلة اتلقت') +
+      (cut ? '<div style="margin-top:4px">' + cut + '</div>' : '') +
+      '</div>';
+  }
+
   async function load() {
     V.errors = [];
     try { V.projects = await rest('projects?select=id,title&order=updated_at.desc'); } catch (e) { V.projects = []; V.errors.push(e.message); }
@@ -201,6 +232,13 @@
           (t.cleaned_path ? '<div class="note" style="margin-top:8px">النسخة المنضفة (' + esc(presetName(t.preset)) + '): ' + esc(mmss((t.cleaned_duration_ms || 0) / 1000)) + ' · ' + esc(bytesTxt(t.cleaned_bytes)) +
             ' · اتشال ' + esc(((t.duration_ms || 0) - (t.cleaned_duration_ms || 0)) > 0 ? (((t.duration_ms || 0) - (t.cleaned_duration_ms || 0)) / 1000).toFixed(1) + ' ثانية سكتة' : 'مفيش سكتة طويلة') + '</div>' +
             '<div id="vs_clean_player_' + esc(t.id) + '" style="margin-top:8px"><button class="btn sm" data-vs="playclean" data-id="' + esc(t.id) + '">شغّل النسخة المنضفة</button></div>' : '') +
+          tlHtml(t) +
+          (t.transcript
+            ? '<div class="note" style="margin-top:8px"><b>التفريغ</b> · ' + esc(t.transcript_engine === 'agent-read' ? 'وكيل الاستوديو' : (t.transcript_engine || '—')) +
+              ' · من غير توقيتات على مستوى الكلمة' +
+              '<div style="margin-top:6px;line-height:1.9">' + esc(t.transcript) + '</div></div>'
+            : '<div class="row" style="margin-top:8px"><button class="btn sm" data-vs="transcribe" data-id="' + esc(t.id) + '">فرّغ التسجيل</button>' +
+              '<span class="mini">التفريغ مجاني، بيمشيه وكيل الاستوديو من غير أي مفتاح مدفوع. مفيش توقيتات على مستوى الكلمة.</span></div>') +
           (t.error ? '<div class="note warn" style="margin-top:8px">' + esc(String(t.error).slice(0, 200)) + '</div>' : '') +
           '</div>';
       });
@@ -251,6 +289,20 @@
       }).catch(function (err) {
         t.disabled = false;
         toast('مش قادر أفتح الملف: ' + String(err.message || err).slice(0, 120), true);
+      });
+      return;
+    }
+    if (t.getAttribute('data-vs') === 'transcribe') {
+      t.disabled = true;
+      rest('voice_takes?id=eq.' + encodeURIComponent(id), {
+        method: 'PATCH', headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({ status: 'transcribing' })
+      }).then(function () {
+        toast('التسجيل اتحط في قائمة التفريغ. وكيل الاستوديو بيفرّغه ويرجعه هنا.');
+        return load();
+      }).then(function () { render(); }).catch(function (err) {
+        t.disabled = false;
+        toast('مش قادر أطلب التفريغ: ' + String(err.message || err).slice(0, 120), true);
       });
       return;
     }
