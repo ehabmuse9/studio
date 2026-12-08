@@ -457,6 +457,35 @@ def _cut_map(segs):
     return f, total
 
 
+MOTION_DEFAULTS = {"fps": 25, "push": 0.06, "card_push": 0.025,
+                   "transition_s": 0.35, "alternate": True}
+
+
+def motion_spec(h, plan):
+    """The motion layer for this render: the defaults, overridden by its style.
+
+    Motion is a property of the style, not of one video: a style can soften it,
+    speed it up or switch it off, and a command can override any key for a
+    single render. Everything here is used by h_assemble only.
+    """
+    m = dict(MOTION_DEFAULTS)
+    slug = (plan.get("preset") or "").strip()
+    try:
+        styles = rows(h, "/rest/v1/visual_styles?select=slug,spec&is_active=eq.true")
+    except Exception:
+        styles = []
+    for st in styles:
+        if slug and st.get("slug") != slug:
+            continue
+        mv = (st.get("spec") or {}).get("motion")
+        if isinstance(mv, dict):
+            for k, v in mv.items():
+                if k in m:
+                    m[k] = v
+        break
+    return m
+
+
 def h_assemble(h, job):
     """Render the plan: one visual per shot, his speech at the aligned word times.
 
@@ -577,6 +606,18 @@ def h_assemble(h, job):
         raise RuntimeError("assembly stopped, %d shot(s) cannot be fetched: %s"
                            % (len(bad), "; ".join(bad[:8])))
     bucket = payload.get("bucket") or os.environ.get("ASSET_BUCKET") or "media"
+    # The motion layer. Restrained and cinematic: a slow push-in or pull-back on
+    # every still, a soft dissolve between shots, and cards that arrive instead
+    # of cutting in. All of it comes from the style, and a command can override
+    # any key, so this is a capability of the assemble and not a one-off edit.
+    motion = motion_spec(h, plan)
+    motion.update({k: v for k, v in (payload.get("motion") or {}).items() if k in motion})
+    fps = int(motion.get("fps") or 25)
+    push = float(motion.get("push") or 0.0)
+    card_push = float(motion.get("card_push") or 0.0)
+    fade = max(0.0, float(motion.get("transition_s") or 0.0))
+    alt = bool(motion.get("alternate", True))
+
     # Lay the shots out on the cut timeline: each shot runs until the next one
     # starts, and the last runs to the end of the audio. That keeps every shot
     # on its own words and covers lines that have no visual of their own, so the
@@ -591,6 +632,11 @@ def h_assemble(h, job):
     for k in range(len(ready)):
         end = starts[k + 1] if k + 1 < len(ready) else cut_total
         durs.append(max(0.4, end - starts[k]))
+    # A dissolve overlaps its own length, so give the last shot that time back
+    # and the picture still ends exactly with the speech.
+    if fade > 0 and len(durs) > 1:
+        durs[-1] += (len(durs) - 1) * fade
+
     args, filters, labels = [], [], []
     for i, (sh, aid, first, card) in enumerate(ready):
         if card:
@@ -609,15 +655,38 @@ def h_assemble(h, job):
             raise RuntimeError("shot %s (line %s): the clip is %.2fs and the shot needs %.2fs, it cannot be stretched"
                                % (sh.get("n"), first, real, dur))
         args += (["-t", "%.3f" % dur] if moving else ["-loop", "1", "-t", "%.3f" % dur]) + ["-i", local]
-        filters.append("[%d:v]scale=1080:1920:force_original_aspect_ratio=decrease,"
-                       "pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x12100E,setsar=1,fps=25[v%d]" % (i, i))
+        amt = card_push if card else push
+        if moving or amt <= 0:
+            filters.append("[%d:v]scale=1080:1920:force_original_aspect_ratio=decrease,"
+                           "pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x12100E,setsar=1,fps=%d,format=yuv420p[v%d]"
+                           % (i, fps, i))
+        else:
+            # Oversample first so the move stays sharp, then let zoompan do it.
+            frames = max(2, int(round(dur * fps)))
+            inward = (i % 2 == 0) if alt else True
+            z = ("1+%.4f*on/%d" % (amt, frames)) if inward else ("%.4f-%.4f*on/%d" % (1.0 + amt, amt, frames))
+            filters.append("[%d:v]scale=2160:3840:force_original_aspect_ratio=increase,"
+                           "crop=2160:3840,zoompan=z='%s':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+                           ":d=1:s=1080x1920:fps=%d,setsar=1,format=yuv420p[v%d]" % (i, z, fps, i))
         labels.append("[v%d]" % i)
     args += ["-i", cut]
     n = len(ready)
-    chain = ";".join(filters) + ";" + "".join(labels) + "concat=n=%d:v=1:a=0[vout]" % n
+    if fade > 0 and n > 1:
+        parts, prev, off = [], "v0", 0.0
+        for k in range(1, n):
+            off += durs[k - 1] - fade
+            out = "x%d" % k
+            parts.append("[%s][v%d]xfade=transition=fade:duration=%.3f:offset=%.3f[%s]"
+                         % (prev, k, fade, max(0.0, off), out))
+            prev = out
+        chain = ";".join(filters) + ";" + ";".join(parts)
+        vlabel = prev
+    else:
+        chain = ";".join(filters) + ";" + "".join(labels) + "concat=n=%d:v=1:a=0[vout]" % n
+        vlabel = "vout"
     out = os.path.join(work, "final.mp4")
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"] + args +
-                   ["-filter_complex", chain, "-map", "[vout]", "-map", "%d:a" % n,
+                   ["-filter_complex", chain, "-map", "[%s]" % vlabel, "-map", "%d:a" % n,
                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out],
                    capture_output=True, text=True, check=True)
