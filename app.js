@@ -1231,6 +1231,14 @@
   }
 
   /* ---------------- events ---------------- */
+  var pingGuard = false;
+  document.addEventListener('studio:reload', function () {
+    if (pingGuard) return;
+    pingGuard = true;
+    loadAll().catch(function () {}).then(function () { pingGuard = false; });
+  });
+  function pingModules() { document.dispatchEvent(new CustomEvent('studio:reload')); }
+
   async function act(a, t) {
     var id = t.getAttribute('data-id');
     if (a === 'reload') { await loadAll(); return; }
@@ -1512,7 +1520,7 @@
       var gone = await remove(DEL.table, DEL.id);
       if (gone) {
         if (DEL.table === 'projects' && S.sel === DEL.id) { S.sel = null; forgetSel(); }
-        DEL = null; await loadAll(); toast('اتمسح من الداتابيز');
+        DEL = null; await loadAll(); pingModules(); toast('اتمسح من الداتابيز');
       }
       return;
     }
@@ -1525,17 +1533,17 @@
       var sv = S.scripts.filter(function (x) { return x.id === id; })[0];
       if (await update('script_versions', id, { hook: gh, body: gb, cta: gc })) {
         if (sv && sv.project_id === S.sel) await update('projects', sv.project_id, { script_hook: gh, script_body: gb, script_cta: gc });
-        EDIT = null; await loadAll(); toast('النسخة اتعدلت');
+        EDIT = null; await loadAll(); pingModules(); toast('النسخة اتعدلت');
       }
       return;
     }
     if (a === 'mstage') {
-      if (await update('projects', id, { stage: t.getAttribute('data-stage') })) { await loadAll(); toast('المرحلة اتغيرت'); }
+      if (await update('projects', id, { stage: t.getAttribute('data-stage') })) { await loadAll(); pingModules(); toast('المرحلة اتغيرت'); }
       return;
     }
     if (a === 'delproj') {
       if (!confirm('حذف المشروع؟ كل النسخ والمشاهد والمخرجات هتتمسح معاه.')) return;
-      if (await remove('projects', id)) { if (S.sel === id) S.sel = null; await loadAll(); toast('اتمسح'); }
+      if (await remove('projects', id)) { if (S.sel === id) S.sel = null; await loadAll(); pingModules(); toast('اتمسح'); }
       return;
     }
   }
