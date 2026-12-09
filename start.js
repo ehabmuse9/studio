@@ -432,7 +432,7 @@
       var made = await write('projects', 'POST', { title: title, seed: ((el('pj_seed').value || '').trim() || null), stage: 'backlog', win: 'mobile' });
       var nid = made && made[0] ? made[0].id : null;
       if (nid) { try { localStorage.setItem('studio.sel', nid); } catch (e) {} }
-      await load(); renderAll();
+      await load(); renderAll(); pingModules();
       toast('المشروع اتعمل');
       return;
     }
@@ -441,7 +441,7 @@
       if (!ttl) { toast('العنوان مينفعش يبقى فاضي', true); return; }
       await write('projects?id=eq.' + encodeURIComponent(id), 'PATCH',
         { title: ttl, seed: ((el('pj_edit_seed').value || '').trim() || null), updated_at: new Date().toISOString() });
-      await load(); renderAll();
+      await load(); renderAll(); pingModules();
       toast('التعديل اتحفظ');
       return;
     }
@@ -451,7 +451,7 @@
       await write('projects?id=eq.' + encodeURIComponent(id), 'DELETE', null);
       confirmDel = null; draft = null;
       try { if (localStorage.getItem('studio.sel') === id) localStorage.removeItem('studio.sel'); } catch (e) {}
-      await load(); renderAll();
+      await load(); renderAll(); pingModules();
       toast('المشروع اتمسح');
       return;
     }
@@ -473,7 +473,7 @@
       await write('projects?id=eq.' + encodeURIComponent(id), 'PATCH',
         { script_hook: hook, script_body: body, script_cta: cta, updated_at: new Date().toISOString() });
       draft = null;
-      await load(); renderAll();
+      await load(); renderAll(); pingModules();
       toast('نسخة ' + next + ' اتحفظت');
       return;
     }
@@ -487,6 +487,11 @@
       toast('فشل: ' + String((err && err.message) || err).slice(0, 140), true);
     });
   });
+
+  document.addEventListener('studio:reload', function () {
+    load().then(function () { renderAll(); }).catch(function () {});
+  });
+  function pingModules() { document.dispatchEvent(new CustomEvent('studio:reload')); }
 
   /* ------------------------------------------------ wiring */
   document.addEventListener('click', function (e) {
