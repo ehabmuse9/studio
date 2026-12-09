@@ -19,7 +19,7 @@
   /* الواجهة الظاهرة: اللي هو طلبه بس — تيك توك (كارت بره التابات)، الصوت والتفريغ،
      الأفكار، قسم لكل مشروع، والقراءات والتحليل. الباقي متخفي من غير مسح:
      رجّع الـid هنا وفي VISIBLE في index.html ويرجع زي ما كان. */
-  var VISIBLE_TABS = ['ideas', 'proj', 'voice', 'perf', 'lib', 'manage'];
+  var VISIBLE_TABS = ['ideas', 'proj', 'voice', 'lib', 'manage'];
 
   /* ---------------- helpers ---------------- */
   function el(id) { return document.getElementById(id); }
@@ -740,7 +740,8 @@
   }
 
   /* ---------------- 9. performance — one tab, fed by the channel numbers ---------------- */
-  function rPerf() {
+  /* الأداء والترشيحات بقوا أقسام جوه الإدارة، مش تابات في المشروع */
+  function perfHTML() {
     var html = '<h2 class="sec">الأداء — أرقام القناة</h2>' +
       '<div class="mini" style="margin:0 4px 12px">الأرقام هنا جاية من تيك توك مباشرة، مش مدخلة بإيد. تحديث بيقرا الحساب من جديد.</div>' +
       '<div id="chanHost"></div>';
@@ -760,8 +761,13 @@
         (r.notes ? '<div class="meta">' + esc(String(r.notes).slice(0, 120)) + '</div>' : '') + '</div></div>';
     });
     html += '</div>';
-    el('tab-perf').innerHTML = html;
-    if (window.ChannelNumbers && window.ChannelNumbers.mount) window.ChannelNumbers.mount('chanHost');
+    return html;
+  }
+
+  function recHTML() {
+    return '<h2 class="sec">الترشيحات <span class="mini">· إيه اللي تعمله بعد كده</span></h2>' +
+      '<div class="mini" style="margin:0 4px 12px">الترشيحات محسوبة من أرقام القناة نفسها، مش مكتوبة بإيد، وبتتحدث مع كل قراءة جديدة من تيك توك.</div>' +
+      '<div id="recHost"></div>';
   }
 
   /* ---------------- 9b. visual styles ---------------- */
@@ -1095,6 +1101,7 @@
   /* ---------------- 5. management: delete, edit, move ---------------- */
   var DEL = null;    /* { table, id } — حاجة مستنية تأكيد الحذف */
   var EDIT = null;   /* { table, id } — نسخة سكربت مفتوحة للتعديل */
+  var MSEG = 'manage'; /* إدارة | أداء | ترشيحات — القسم المفتوح جوه تاب الإدارة */
 
   function delBtn(table, id, label) {
     return '<button class="btn sm ghost" data-act="mdelask" data-table="' + esc(table) + '" data-id="' + esc(id) +
@@ -1183,11 +1190,17 @@
     });
     html += '</div>';
 
-    el('tab-manage').innerHTML = html;
+    var seg = '<div class="chips" style="margin:0 4px 12px">' +
+      [['manage', 'الإدارة'], ['perf', 'الأداء'], ['recs', 'الترشيحات']].map(function (x) {
+        return '<span class="chip' + (MSEG === x[0] ? ' st' : '') + '" data-act="mseg" data-seg="' + x[0] + '">' + esc(x[1]) + '</span>';
+      }).join('') + '</div>';
+    el('tab-manage').innerHTML = seg + (MSEG === 'perf' ? perfHTML() : MSEG === 'recs' ? recHTML() : html);
+    if (MSEG === 'perf' && window.ChannelNumbers && window.ChannelNumbers.mount) window.ChannelNumbers.mount('chanHost');
+    if (MSEG === 'recs' && window.ChannelNumbers && window.ChannelNumbers.recs) window.ChannelNumbers.recs('recHost');
   }
 
   var RENDER = { dash: rDash, pipe: rPipe, ideas: rIdeas, scripts: rScripts, board: rBoard,
-    prod: rProd, lib: rLib, memory: rMemory, perf: rPerf, style: rStyle, arch: rArch,
+    prod: rProd, lib: rLib, memory: rMemory, style: rStyle, arch: rArch,
     team: rTeam, review: rReview, manage: rManage };
 
   function syncSelBars() {
@@ -1251,6 +1264,7 @@
       return;
     }
     if (a === 'selproj') { S.sel = t.value || null; rememberSel(); renderAll(); return; }
+    if (a === 'mseg') { MSEG = t.getAttribute('data-seg') || 'manage'; rManage(); return; }
     if (a === 'jump') {
       var jt = t.getAttribute('data-jt');
       var jb = document.querySelector('nav.tabs button[data-tab="' + jt + '"]');
