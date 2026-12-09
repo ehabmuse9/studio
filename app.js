@@ -1575,6 +1575,7 @@
     tab.classList.add('on');
     Array.prototype.forEach.call(document.querySelectorAll('main section'), function (s) { s.classList.remove('on'); });
     var sec = el('tab-' + S.tab); if (sec) sec.classList.add('on');
+    journey();
     window.scrollTo(0, 0);
   });
   if (el('sendLink')) el('sendLink').addEventListener('click', sendLink);
