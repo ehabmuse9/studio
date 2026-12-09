@@ -19,7 +19,7 @@
   /* الواجهة الظاهرة: اللي هو طلبه بس — تيك توك (كارت بره التابات)، الصوت والتفريغ،
      الأفكار، قسم لكل مشروع، والقراءات والتحليل. الباقي متخفي من غير مسح:
      رجّع الـid هنا وفي VISIBLE في index.html ويرجع زي ما كان. */
-  var VISIBLE_TABS = ['ideas', 'proj', 'arch', 'voice', 'perf'];
+  var VISIBLE_TABS = ['ideas', 'proj', 'voice', 'perf', 'lib', 'manage'];
 
   /* ---------------- helpers ---------------- */
   function el(id) { return document.getElementById(id); }
@@ -434,14 +434,10 @@
 
   /* ---------------- 3. ideas ---------------- */
   function rIdeas() {
-    var html = '<h2 class="sec">محرك الأفكار بمنهج الكوبري</h2><div class="card">' +
-      '<label class="lbl">بذرة الفكرة: كلمة، موقف، أو غلطة حقيقية</label>' +
-      '<textarea id="idea_seed" placeholder="مثال: كلمة Ojalá أصلها إن شاء الله"></textarea>' +
-      '<div class="grid2"><div><label class="lbl">الزاوية / الكوبري</label><input id="idea_angle" placeholder="الربط بين الحاجة المصرية والإسبانية"></div>' +
-      '<div><label class="lbl">مشروع مرتبط (اختياري)</label><select id="idea_proj"><option value="">بدون</option>' + projOptions() + '</select></div></div>' +
-      '<div class="row" style="margin-top:12px"><button class="btn pri" data-act="addidea">احفظ الفكرة</button>' +
-      '<button class="btn" data-act="queue" data-kind="idea">اطلب توليد من الطابور</button></div>' +
-      '<div class="note">الحفظ بيتم في جدول ideas. زر الطابور بيسجل أمر للـworker، والـworker بيلقطه في أول دورة ليه — مش في نفس اللحظة.</div></div>';
+    var html = '<h2 class="sec">فكرة سريعة</h2><div class="card">' +
+      '<label class="lbl">اكتب الفكرة واحفظها — وبس</label>' +
+      '<input id="idea_seed" placeholder="فكرة في سطر" />' +
+      '<div class="row" style="margin-top:10px"><button class="btn pri" data-act="addidea">احفظ الفكرة</button></div></div>';
     html += '<h2 class="sec">الأفكار <span class="mini">· ' + S.ideas.length + '</span></h2><div class="card list">';
     if (!S.ideas.length) html += '<div class="empty">مفيش أفكار محفوظة لسه</div>';
     S.ideas.slice(0, 40).forEach(function (i) {
@@ -456,7 +452,8 @@
         '<button class="btn sm pri" data-act="idea2proj" data-id="' + esc(i.id) + '">حوّلها لمشروع</button>' +
         '<button class="btn sm" data-act="ideastatus" data-id="' + esc(i.id) + '" data-status="used">مستخدمة</button>' +
         '<button class="btn sm ghost" data-act="ideastatus" data-id="' + esc(i.id) + '" data-status="dropped">استبعد</button>' +
-        '</div></div></div>';
+        delBtn('ideas', i.id, String(i.title || i.seed || '').slice(0, 40)) +
+        '</div>' + delBox('ideas', i.id) + '</div></div>';
     });
     html += '</div>';
     el('tab-ideas').innerHTML = html;
@@ -1094,9 +1091,103 @@
     el('tab-review').innerHTML = html;
   }
 
+  /* ---------------- 5. management: delete, edit, move ---------------- */
+  var DEL = null;    /* { table, id } — حاجة مستنية تأكيد الحذف */
+  var EDIT = null;   /* { table, id } — نسخة سكربت مفتوحة للتعديل */
+
+  function delBtn(table, id, label) {
+    return '<button class="btn sm ghost" data-act="mdelask" data-table="' + esc(table) + '" data-id="' + esc(id) +
+      '" data-label="' + esc(label || '') + '">احذف</button>';
+  }
+  function delBox(table, id) {
+    if (!(DEL && DEL.table === table && DEL.id === id)) return '';
+    return '<div class="row" style="margin-top:8px;border-color:#c2410c">' +
+      '<span class="mini">متأكد؟ الحذف نهائي وبيمسح الصف من الداتابيز</span>' +
+      '<button class="btn sm pri" data-act="mdelok">أيوه، امسح</button>' +
+      '<button class="btn sm ghost" data-act="mdelno">إلغاء</button></div>';
+  }
+
+  function rManage() {
+    var p = S.projects.filter(function (x) { return x.id === S.sel; })[0] || null;
+    var html = '<h2 class="sec">الإدارة</h2><div class="card">' +
+      '<label class="lbl">المشروع</label><select data-act="selproj"><option value="">بدون</option>' + projOptions() + '</select>';
+    if (p) {
+      html += '<div class="chips" style="margin-top:10px">' + ['backlog', 'prep', 'prod', 'pub'].map(function (k) {
+        return '<span class="chip' + ((p.stage || 'backlog') === k ? ' st' : '') + '" data-act="mstage" data-id="' + esc(p.id) + '" data-stage="' + k + '">' + esc(stageName(k)) + '</span>';
+      }).join('') + '</div><div class="mini" style="margin-top:6px">دوس على المرحلة تنقل المشروع · ' + esc(p.title || '') + '</div>' +
+        '<div class="row" style="margin-top:10px"><button class="btn" data-act="delproj" data-id="' + esc(p.id) + '">احذف المشروع كله</button></div>';
+    }
+    html += '</div>';
+
+    var vers = p ? S.scripts.filter(function (v) { return v.project_id === p.id; }).sort(function (x, y) { return n(y.version) - n(x.version); }) : [];
+    html += '<h2 class="sec">نسخ السكربت <span class="mini">· ' + vers.length + '</span></h2><div class="card list">';
+    if (!p) html += '<div class="empty">اختار مشروع فوق</div>';
+    else if (!vers.length) html += '<div class="empty">مفيش نسخ على المشروع ده</div>';
+    vers.forEach(function (v) {
+      var ed = EDIT && EDIT.table === 'script_versions' && EDIT.id === v.id;
+      html += '<div class="it"><div class="body"><div class="nm">نسخة ' + esc(String(v.version)) + '</div>';
+      if (ed) {
+        html += '<label class="lbl">الهوك</label><textarea id="mv_hook_' + esc(v.id) + '" rows="2">' + esc(v.hook || '') + '</textarea>' +
+          '<label class="lbl">جسم السكربت</label><textarea id="mv_body_' + esc(v.id) + '" rows="6">' + esc(v.body || '') + '</textarea>' +
+          '<label class="lbl">القفلة / CTA</label><textarea id="mv_cta_' + esc(v.id) + '" rows="2">' + esc(v.cta || '') + '</textarea>' +
+          '<div class="row" style="margin-top:8px"><button class="btn sm pri" data-act="mvsave" data-id="' + esc(v.id) + '">احفظ التعديل</button>' +
+          '<button class="btn sm ghost" data-act="mvcancel">إلغاء</button></div>';
+      } else {
+        html += '<div class="meta">' + esc(String(v.body || '').slice(0, 180)) + '</div>' +
+          '<div class="chips"><span class="chip">' + esc(when(v.created_at)) + '</span><span class="chip">' + String(v.body || '').length + ' حرف</span></div>' +
+          '<div class="row" style="margin-top:6px"><button class="btn sm" data-act="mvedit" data-id="' + esc(v.id) + '">عدّل النسخة</button>' +
+          delBtn('script_versions', v.id, 'نسخة ' + v.version) + '</div>' + delBox('script_versions', v.id);
+      }
+      html += '</div></div>';
+    });
+    html += '</div>';
+
+    html += '<h2 class="sec">الأفكار <span class="mini">· ' + S.ideas.length + '</span></h2><div class="card list">';
+    if (!S.ideas.length) html += '<div class="empty">مفيش أفكار</div>';
+    S.ideas.slice(0, 60).forEach(function (i) {
+      html += '<div class="it"><div class="body"><div class="nm">' + esc(i.title || i.seed) + '</div>' +
+        '<div class="chips"><span class="chip">' + esc(when(i.created_at)) + '</span></div>' +
+        '<div class="row" style="margin-top:6px">' + delBtn('ideas', i.id, String(i.title || i.seed || '').slice(0, 40)) + '</div>' +
+        delBox('ideas', i.id) + '</div></div>';
+    });
+    html += '</div>';
+
+    var scenes = p ? S.scenes.filter(function (s) { return s.project_id === p.id; }).sort(function (x, y) { return n(x.ord) - n(y.ord); }) : [];
+    html += '<h2 class="sec">المشاهد <span class="mini">· ' + scenes.length + '</span></h2><div class="card list">';
+    if (!scenes.length) html += '<div class="empty">مفيش مشاهد</div>';
+    scenes.forEach(function (s) {
+      html += '<div class="it"><div class="body"><div class="nm">' + esc(s.title || ('مشهد ' + s.ord)) + '</div>' +
+        '<div class="row" style="margin-top:6px">' + delBtn('scenes', s.id, s.title || ('مشهد ' + s.ord)) + '</div>' +
+        delBox('scenes', s.id) + '</div></div>';
+    });
+    html += '</div>';
+
+    var outs = p ? S.outputs.filter(function (o) { return o.project_id === p.id; }) : [];
+    html += '<h2 class="sec">الصور والمخرجات <span class="mini">· ' + outs.length + '</span></h2><div class="card list">';
+    if (!outs.length) html += '<div class="empty">مفيش مخرجات على المشروع ده</div>';
+    outs.forEach(function (o) {
+      html += '<div class="it"><div class="body"><div class="nm">' + esc(o.label || o.kind || 'ملف') + '</div>' +
+        '<div class="chips"><span class="chip">' + esc(o.kind || '') + '</span></div>' +
+        '<div class="row" style="margin-top:6px">' + delBtn('production_outputs', o.id, o.label || o.kind) + '</div>' +
+        delBox('production_outputs', o.id) + '</div></div>';
+    });
+    html += '</div>';
+
+    html += '<h2 class="sec">صور المكتبة <span class="mini">· ' + S.assets.length + '</span></h2><div class="card list">';
+    if (!S.assets.length) html += '<div class="empty">مفيش صور في المكتبة</div>';
+    S.assets.slice(0, 40).forEach(function (a2) {
+      html += '<div class="it"><div class="body"><div class="nm">' + esc(a2.name || 'ملف') + '</div>' +
+        '<div class="row" style="margin-top:6px">' + delBtn('assets', a2.id, a2.name || 'ملف') + '</div>' +
+        delBox('assets', a2.id) + '</div></div>';
+    });
+    html += '</div>';
+
+    el('tab-manage').innerHTML = html;
+  }
+
   var RENDER = { dash: rDash, pipe: rPipe, ideas: rIdeas, scripts: rScripts, board: rBoard,
     prod: rProd, lib: rLib, memory: rMemory, perf: rPerf, style: rStyle, arch: rArch,
-    team: rTeam, review: rReview };
+    team: rTeam, review: rReview, manage: rManage };
 
   function syncSelBars() {
     Array.prototype.forEach.call(document.querySelectorAll('select[data-act="selproj"]'), function (s) {
@@ -1116,10 +1207,10 @@
     var outs = (S.outputs || []).filter(function (o) { return o.project_id === pid; });
     var st = [
       { k: 'صوت', n: takes.length ? takes.length + ' تيك' : 'ناقص', ok: takes.length > 0, tab: 'voice' },
-      { k: 'خطة', n: lines.length ? lines.length + ' سطر' : 'ناقصة', ok: lines.length > 0, tab: 'prod' },
-      { k: 'فيجوالز', n: ready ? ready + '/' + lines.length : 'لسه', ok: lines.length > 0 && ready === lines.length, tab: 'prod' },
-      { k: 'تركيب', n: 'لسه', ok: false, tab: 'prod' },
-      { k: 'تسليم', n: outs.length ? outs.length + ' مخرج' : 'لسه', ok: outs.length > 0, tab: 'prod' }
+      { k: 'خطة', n: lines.length ? lines.length + ' سطر' : 'ناقصة', ok: lines.length > 0, tab: 'proj' },
+      { k: 'فيجوالز', n: ready ? ready + '/' + lines.length : 'لسه', ok: lines.length > 0 && ready === lines.length, tab: 'proj' },
+      { k: 'تركيب', n: 'لسه', ok: false, tab: 'proj' },
+      { k: 'تسليم', n: outs.length ? outs.length + ' مخرج' : 'لسه', ok: outs.length > 0, tab: 'proj' }
     ];
     var next = st.filter(function (x) { return !x.ok; })[0];
     box.innerHTML = '<div class="card" style="padding:8px 10px;margin-bottom:8px"><div class="chips" style="margin:0">' +
@@ -1219,8 +1310,8 @@
       if (!seed) { toast('اكتب البذرة'); return; }
       var irow = await insert('ideas', {
         seed: seed, title: seed.slice(0, 80),
-        angle: (el('idea_angle').value || '').trim() || null,
-        project_id: el('idea_proj').value || null, status: 'ready', method: 'bridge'
+        angle: (el('idea_angle') ? (el('idea_angle').value || '').trim() : '') || null,
+        project_id: (el('idea_proj') ? el('idea_proj').value : '') || null, status: 'ready', method: 'bridge'
       });
       if (irow) { await loadAll(); toast('الفكرة اتحفظت'); }
       return;
@@ -1407,6 +1498,38 @@
     if (a === 'loadaudit') {
       var rows = await rpc('audit_list', { p_limit: 200 });
       if (rows) { S.audit = Array.isArray(rows) ? rows : []; rReview(); toast('السجل اتحدّث · ' + S.audit.length + ' سطر'); }
+      return;
+    }
+    if (a === 'mdelask') {
+      DEL = { table: t.getAttribute('data-table'), id: id };
+      renderAll();
+      return;
+    }
+    if (a === 'mdelno') { DEL = null; renderAll(); return; }
+    if (a === 'mdelok') {
+      if (!DEL) return;
+      var gone = await remove(DEL.table, DEL.id);
+      if (gone) {
+        if (DEL.table === 'projects' && S.sel === DEL.id) { S.sel = null; forgetSel(); }
+        DEL = null; await loadAll(); toast('اتمسح من الداتابيز');
+      }
+      return;
+    }
+    if (a === 'mvedit') { EDIT = { table: 'script_versions', id: id }; renderAll(); return; }
+    if (a === 'mvcancel') { EDIT = null; renderAll(); return; }
+    if (a === 'mvsave') {
+      var gh = el('mv_hook_' + id) ? el('mv_hook_' + id).value : '';
+      var gb = el('mv_body_' + id) ? el('mv_body_' + id).value : '';
+      var gc = el('mv_cta_' + id) ? el('mv_cta_' + id).value : '';
+      var sv = S.scripts.filter(function (x) { return x.id === id; })[0];
+      if (await update('script_versions', id, { hook: gh, body: gb, cta: gc })) {
+        if (sv && sv.project_id === S.sel) await update('projects', sv.project_id, { script_hook: gh, script_body: gb, script_cta: gc });
+        EDIT = null; await loadAll(); toast('النسخة اتعدلت');
+      }
+      return;
+    }
+    if (a === 'mstage') {
+      if (await update('projects', id, { stage: t.getAttribute('data-stage') })) { await loadAll(); toast('المرحلة اتغيرت'); }
       return;
     }
     if (a === 'delproj') {
