@@ -71,7 +71,6 @@
   <button data-tab="prod">مركز الإنتاج</button>
   <button data-tab="lib">المكتبة</button>
   <button data-tab="memory">الذاكرة الإبداعية</button>
-  <button data-tab="perf">الأداء</button>
   <button data-tab="arch">الأرشيف</button>
   <button data-tab="team">الفريق</button>
   <button data-tab="review">المراجعة</button>
@@ -93,7 +92,6 @@
   <section id="tab-prod"></section>
   <section id="tab-lib"></section>
   <section id="tab-memory"></section>
-  <section id="tab-perf"></section>
   <section id="tab-arch"></section>
   <section id="tab-team"></section>
   <section id="tab-review"></section>
@@ -103,10 +101,10 @@
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=vis19"></script>
+<script src="app.js?v=vis20"></script>
 <script src="lib.js?v=2"></script>
 <script src="tiktok.js?v=4"></script>
-<script src="channel.js?v=3"></script>
+<script src="channel.js?v=4"></script>
 <script src="start.js?v=6"></script>
 <script src="voice.js?v=8"></script>
 <script>
@@ -114,11 +112,11 @@
    Five groups, the most used first. Every existing tab stays reachable.
    The group row wraps on a phone, so nothing sits off-screen. */
 (function () {
-  var VISIBLE = ['ideas', 'proj', 'voice', 'perf', 'lib', 'manage']; // نفس القايمة اللي في app.js
+  var VISIBLE = ['ideas', 'proj', 'voice', 'lib', 'manage']; // نفس القايمة اللي في app.js
   /* الترتيب اللي هو طلبه: فكرة سريعة، المشروع، الصور، الإدارة */
   var GROUPS = [
     { key: 'capture', label: 'فكرة سريعة', tabs: ['ideas'] },
-    { key: 'work', label: 'المشروع', tabs: ['proj', 'voice', 'perf'] },
+    { key: 'work', label: 'المشروع', tabs: ['proj', 'voice'] },
     { key: 'images', label: 'الصور', tabs: ['lib'] },
     { key: 'manage', label: 'الإدارة', tabs: ['manage'] },
     { key: 'home', label: 'البداية', tabs: ['start', 'appr', 'dash'] },
