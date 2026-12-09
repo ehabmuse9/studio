@@ -129,9 +129,17 @@
   var nav = document.getElementById('tabs');
   var bar = document.getElementById('grpbar');
   if (!nav || !bar) return;
-  if (VISIBLE) Array.prototype.forEach.call(nav.querySelectorAll('button[data-tab]'), function (b) {
-    if (VISIBLE.indexOf(b.getAttribute('data-tab')) < 0) b.style.display = 'none';
-  });
+  function hideUnlistedTabs() {
+    if (!VISIBLE) return;
+    Array.prototype.forEach.call(nav.querySelectorAll('button[data-tab]'), function (b) {
+      if (VISIBLE.indexOf(b.getAttribute('data-tab')) < 0 && b.style.display !== 'none') b.style.display = 'none';
+    });
+  }
+  hideUnlistedTabs();
+  /* تابات بتتضاف بالكود بعد التحميل (زي المؤثرات) بتختفي برضه */
+  if (VISIBLE && window.MutationObserver) {
+    new MutationObserver(hideUnlistedTabs).observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+  }
   var lastIn = {};
 
   function tabBtn(key) {
