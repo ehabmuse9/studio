@@ -101,7 +101,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="app.js?v=vis12"></script>
+<script src="app.js?v=vis13"></script>
 <script src="lib.js?v=2"></script>
 <script src="tiktok.js?v=4"></script>
 <script src="channel.js?v=2"></script>
@@ -112,6 +112,7 @@
    Five groups, the most used first. Every existing tab stays reachable.
    The group row wraps on a phone, so nothing sits off-screen. */
 (function () {
+  var VISIBLE = ['ideas', 'proj', 'arch', 'voice', 'perf']; // نفس القايمة اللي في app.js
   var GROUPS = [
     { key: 'home', label: 'البداية', tabs: ['start', 'appr', 'dash'] },
     { key: 'voice', label: 'الصوت', tabs: ['voice'] },
@@ -119,9 +120,18 @@
     { key: 'lib', label: 'المكتبة', tabs: ['lib', 'memory'] },
     { key: 'more', label: 'إدارة', tabs: ['perf', 'arch', 'team', 'review', 'chan'] }
   ];
+  /* التابات اللي مش في القايمة بتتشال من الجروبات وتختفي، لكن الـsections والكود زي ما هما */
+  if (VISIBLE) {
+    GROUPS = GROUPS.map(function (g) {
+      return { key: g.key, label: g.label, tabs: g.tabs.filter(function (t) { return VISIBLE.indexOf(t) >= 0; }) };
+    }).filter(function (g) { return g.tabs.length > 0; });
+  }
   var nav = document.getElementById('tabs');
   var bar = document.getElementById('grpbar');
   if (!nav || !bar) return;
+  if (VISIBLE) Array.prototype.forEach.call(nav.querySelectorAll('button[data-tab]'), function (b) {
+    if (VISIBLE.indexOf(b.getAttribute('data-tab')) < 0) b.style.display = 'none';
+  });
   var lastIn = {};
 
   function tabBtn(key) {
@@ -167,9 +177,11 @@
   }, true);
 
   var initial = nav.querySelector('button[data-tab].on');
-  var g0 = groupOf(initial ? initial.getAttribute('data-tab') : 'dash');
+  var startTab = initial ? initial.getAttribute('data-tab') : 'dash';
+  if (VISIBLE && VISIBLE.indexOf(startTab) < 0) startTab = VISIBLE[0];
+  var g0 = groupOf(startTab);
   showGroup(g0, false);
 })();
 </script>
 </body>
-                            </html>
+</html>
