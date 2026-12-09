@@ -11,11 +11,18 @@
 
   /* The channel numbers are the performance view now: one tab, one source.
      app.js mounts this into the perf tab; nothing here creates a tab of its own. */
-  function mount(containerId) {
+  var view = "perf";
+  var cache = { at: 0, j: null };
+
+  /* The channel numbers are the performance view now: one source, two views.
+     app.js mounts this into the الإدارة tab: "perf" for the numbers, "recs" for
+     the recommendations built from those same numbers. */
+  function mount(containerId, which) {
     host = document.getElementById(containerId);
     if (!host) return;
-    host.innerHTML = '<div id="chanBody"><div class="empty">\u062c\u0627\u0631\u064d \u0627\u0644\u062a\u062d\u0645\u064a\u0644\u2026</div></div>';
-    load();
+    view = which === "recs" ? "recs" : "perf";
+    host.innerHTML = '<div class="empty">\u062c\u0627\u0631\u064d \u0627\u0644\u062a\u062d\u0645\u064a\u0644\u2026</div>';
+    load(false);
   }
 
   function el(id) { return document.getElementById(id); }
@@ -236,6 +243,151 @@
     return '<div class="mini" style="margin:2px 4px 12px;line-height:1.8;color:#8aa0b5">' + bits.map(esc).join("<br>") + "</div>";
   }
 
+  /* ---------- recommendations: computed from the same numbers, never typed in ---------- */
+  function median(a) {
+    var x = a.slice().sort(function (p, q) { return p - q; });
+    if (!x.length) return 0;
+    var m = Math.floor(x.length / 2);
+    return x.length % 2 ? x[m] : (x[m - 1] + x[m]) / 2;
+  }
+  function avgOf(a) { return a.length ? a.reduce(function (p, q) { return p + q; }, 0) / a.length : 0; }
+  function mmss(sec) {
+    var s = Math.round(+sec || 0);
+    return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+  }
+  function arNum(x) { return isFinite(x) ? (Math.round(x * 10) / 10).toLocaleString("en-US") : "—"; }
+  function pctTxt(p) { return (p > 0 ? "+" : "\u2212") + Math.abs(p).toFixed(0) + "%"; }
+
+  function buildRecs(vs) {
+    var out = [];
+    var n = vs.length;
+    if (n < 3) return out;
+    var views = vs.map(function (v) { return +v.view_count || 0; });
+    var engs = vs.map(engPct).filter(function (x) { return x !== null; });
+    var medV = median(views), avgV = avgOf(views);
+    var maxV = Math.max.apply(null, views);
+    var best = vs[views.indexOf(maxV)];
+    var avgE = engs.length ? avgOf(engs) : 0;
+    var totalShares = vs.reduce(function (a, v) { return a + (+v.share_count || 0); }, 0);
+    var totalViews = views.reduce(function (a, b) { return a + b; }, 0);
+    function titleOf(v) { return String(v.title || v.video_description || "فيديو").slice(0, 46); }
+
+    /* 1) الاتجاه: آخر 3 مقابل الـ3 اللي قبلهم */
+    if (n >= 8) {
+      var m3 = avgOf(views.slice(-3)), p3 = avgOf(views.slice(-6, -3));
+      var ch = p3 ? ((m3 - p3) / p3) * 100 : 0;
+      if (ch <= -15) {
+        out.push({ w: 100, tag: "الاتجاه",
+          title: "الوصول بينزل — غيّر أول 3 ثواني قبل أي حاجة",
+          why: "متوسط آخر 3 فيديوهات " + arNum(m3) + " مشاهدة، والـ3 اللي قبلهم " + arNum(p3) + " (" + pctTxt(ch) + ").",
+          step: "خد أعلى فيديو عندك (" + arNum(maxV) + " مشاهدة) وقلّد افتتاحيته بالحرف في الفيديو الجاي." });
+      } else if (ch >= 20) {
+        out.push({ w: 96, tag: "الاتجاه",
+          title: "الوصول طالع — كمّل بنفس الشكل",
+          why: "متوسط آخر 3 فيديوهات " + arNum(m3) + " مشاهدة، والـ3 اللي قبلهم " + arNum(p3) + " (" + pctTxt(ch) + ").",
+          step: "نفس الافتتاحية ونفس الطول، وبلاش تغيير كبير في الشكل دلوقتي." });
+      }
+    }
+
+    /* 2) آخر فيديو */
+    if (n >= 2) {
+      var lv = views[n - 1], pv = views[n - 2];
+      var lch = pv ? ((lv - pv) / pv) * 100 : 0;
+      if (lch <= -30) {
+        out.push({ w: 92, tag: "آخر فيديو",
+          title: "آخر فيديو نزل " + Math.abs(lch).toFixed(0) + "% عن اللي قبله — المشكلة في الافتتاحية مش في الموضوع",
+          why: "«" + titleOf(vs[n - 1]) + "»: " + arNum(lv) + " مشاهدة، واللي قبله " + arNum(pv) + ".",
+          step: "أعد نفس الفكرة بافتتاحية مختلفة، وقارن بعد 48 ساعة." });
+      }
+    }
+
+    /* 3) أعلى وصول */
+    out.push({ w: 88, tag: "أعلى وصول",
+      title: "اعمل جزء تاني من «" + titleOf(best) + "»",
+      why: "ده أعلى فيديو عندك: " + arNum(maxV) + " مشاهدة، والمتوسط " + arNum(avgV) + " (" + arNum(maxV / (avgV || 1)) + "× المتوسط).",
+      step: "نفس الموضوع ونفس الطول (" + mmss(best.duration) + ") خلال الأسبوع." });
+
+    /* 4) أعلى تفاعل بين الفيديوهات اللي فوق الوسيط */
+    var cand = vs.filter(function (v, i) { return views[i] >= medV && engPct(v) !== null; });
+    if (cand.length) {
+      cand.sort(function (a, b) { return engPct(b) - engPct(a); });
+      var top = cand[0];
+      out.push({ w: 84, tag: "أعلى تفاعل",
+        title: "كرر أسلوب «" + titleOf(top) + "»",
+        why: "تفاعل " + engPct(top).toFixed(1) + "% على " + arNum(+top.view_count) + " مشاهدة، ومتوسطك " + avgE.toFixed(1) + "%.",
+        step: "نفس الفكرة، بس بجملة قابلة للنقل في الآخر (سؤال أو رأي)." });
+    }
+
+    /* 5) الطول */
+    var durs = vs.map(function (v) { return +v.duration || 0; }).filter(function (d) { return d > 0; });
+    if (durs.length >= 6) {
+      var medD = median(durs), sh = [], lo = [], shD = [], loD = [];
+      vs.forEach(function (v, i) {
+        var d = +v.duration || 0;
+        if (!d) return;
+        if (d <= medD) { sh.push(views[i]); shD.push(d); } else { lo.push(views[i]); loD.push(d); }
+      });
+      if (sh.length >= 3 && lo.length >= 3) {
+        var shM = median(sh), loM = median(lo);
+        if (shM > loM * 1.25 || loM > shM * 1.25) {
+          var shortWins = shM > loM;
+          out.push({ w: 72, tag: "الطول",
+            title: "خلّي الفيديو " + (shortWins ? "أقصر" : "أطول") + " من " + mmss(medD),
+            why: "الفيديوهات " + (shortWins ? "الأقصر" : "الأطول") + " من " + mmss(medD) + " بتجيب " + arNum(Math.max(shM, loM)) + " مشاهدة (وسيط)، والتانية " + arNum(Math.min(shM, loM)) + ".",
+            step: "اقطع على " + mmss(median(shortWins ? shD : loD)) + " تقريباً." });
+        }
+      }
+    }
+
+    /* 6) الشير */
+    if (totalViews > 0 && totalShares > 0) {
+      var byShare = vs.slice().sort(function (a, b) { return (+b.share_count || 0) - (+a.share_count || 0); });
+      var topS = byShare[0];
+      out.push({ w: 66, tag: "الشير",
+        title: "الشير هو اللي بيوزّع الفيديو — اعمل واحد قابل للنقل",
+        why: "إجمالي " + arNum(totalShares) + " شير على " + arNum(totalViews) + " مشاهدة. أعلى واحد: «" + titleOf(topS) + "» بـ " + arNum(+topS.share_count) + " شير.",
+        step: "آخر 3 ثواني: جملة واحدة الناس تنقلها أو تبعتها لصاحبها." });
+    }
+
+    /* 7) الإيقاع */
+    if (n >= 6) {
+      var ts = vs.map(function (v) { return +v.create_time || 0; }).filter(function (t) { return t > 0; });
+      var gaps = [];
+      for (var i = 1; i < ts.length; i++) gaps.push((ts[i] - ts[i - 1]) / 86400);
+      if (gaps.length >= 4) {
+        var mg = median(gaps), big = Math.max.apply(null, gaps);
+        out.push({ w: 58, tag: "الإيقاع",
+          title: "ثبّت النشر كل " + arNum(Math.max(1, Math.round(mg))) + " يوم",
+          why: "وسيط الفرق بين فيديوهاتك " + arNum(mg) + " يوم، وأطول فترة وقفت فيها " + arNum(big) + " يوم.",
+          step: "خلّي فيديو جاهز في الطابور قبل ما تنشر اللي قبله." });
+      }
+    }
+
+    out.sort(function (a, b) { return b.w - a.w; });
+    return out.slice(0, 5);
+  }
+
+  function paintRecs(profile, videos, at) {
+    var vs = (videos || []).slice().sort(function (a, b) { return (+a.create_time || 0) - (+b.create_time || 0); });
+    var head = '<div style="display:flex;justify-content:space-between;align-items:center;margin:0 4px 10px">' +
+      '<div class="mini">' + esc(fmt(+profile.follower_count || 0)) + ' متابع · ' +
+      esc(fmt(+profile.video_count || 0)) + ' فيديو · اتقرأ ' + esc(at) + '</div>' +
+      '<button class="btn sm ghost" id="chanRefresh">تحديث</button></div>';
+    if (!vs.length) return head + '<div class="empty">مفيش فيديوهات على الحساب، فمفيش ترشيحات تتحسب.</div>';
+    var recs = buildRecs(vs);
+    if (!recs.length) return head + '<div class="empty">محتاج 3 فيديوهات على الأقل عشان الترشيحات تتحسب.</div>';
+    var cards = recs.map(function (c, i) {
+      return '<div class="card"><div class="mini">' + (i + 1) + ' · ' + esc(c.tag) + '</div>' +
+        '<div style="font-weight:700;font-size:14px;line-height:1.55;margin-top:3px">' + esc(c.title) + '</div>' +
+        '<div class="meta" style="margin-top:6px;line-height:1.7">' + esc(c.why) + '</div>' +
+        '<div class="meta" style="color:var(--txt);line-height:1.7">الخطوة: ' + esc(c.step) + '</div></div>';
+    }).join("");
+    var foot = '<div class="mini" style="margin:6px 4px 12px;line-height:1.8">' +
+      'الترشيحات دي بتتحسب من أرقام آخر ' + vs.length + ' فيديو كل مرة تفتح التاب أو تدوس تحديث، مش قايمة ثابتة. لو نزلت فيديو جديد، افتح التاب أو دوس تحديث وبتتحدث.' +
+      '</div>';
+    return head + cards + foot;
+  }
+
   function paintState(title, body, chips) {
     var html = '<div class="card" style="border-color:#5c4a1a">' +
       '<div style="font-size:14px;font-weight:700;margin-bottom:6px">' + esc(title) + "</div>" +
@@ -247,64 +399,85 @@
     return html + "</div>";
   }
 
-  async function load() {
-    var body = el("chanBody") || host;
-    if (!body || busy) return;
-    busy = true;
-    body.innerHTML = '<div class="empty">جارٍ التحميل…</div>';
-    try {
-      var s = await session();
-      if (!s) {
-        body.innerHTML = paintState("لازم تسجل دخول", "سجّل دخول من فوق، وبعدها افتح التاب ده تاني.");
-        return;
-      }
-      var r = await fetch(SB_URL + "/functions/v1/tiktok-auth-token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + s.access_token },
-        body: JSON.stringify({ action: "channel" })
-      });
-      var j = await r.json().catch(function () { return {}; });
-      var head = '<div style="display:flex;justify-content:flex-end;margin:0 4px 10px">' +
-        '<button class="btn sm ghost" id="chanRefresh">تحديث</button></div>';
+  /* one read, reused for a couple of minutes so flipping between الإدارة,
+     الأداء and الترشيحات doesn't hammer TikTok; تحديث always reads again. */
+  async function readChannel(force) {
+    if (!force && cache.j && (Date.now() - cache.at) < 120000) return cache.j;
+    var s = await session();
+    if (!s) return { error: "no_session" };
+    var r = await fetch(SB_URL + "/functions/v1/tiktok-auth-token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + s.access_token },
+      body: JSON.stringify({ action: "channel" })
+    });
+    var j = await r.json().catch(function () { return {}; });
+    if (j && j.profile) cache = { at: Date.now(), j: j };
+    return j;
+  }
 
-      if (j.error === "needs_scope") {
-        body.innerHTML = head + paintState(
-          "محتاج صلاحية إضافية من تيك توك",
-          "الحساب مربوط، بس الصلاحيات الحالية مابتسمحش نقرا أرقام القناة. افصل الحساب من الكارت فوق واربطه تاني بعد ما تضيف الصلاحيات في بوابة مطوري تيك توك.",
-          (j.missing || []).map(function (m) { return "ناقص: " + m; })
+  function headBar(at) {
+    return '<div style="display:flex;justify-content:space-between;align-items:center;margin:0 4px 10px">' +
+      '<div class="mini">' + esc(at) + '</div>' +
+      '<button class="btn sm ghost" id="chanRefresh">\u062a\u062d\u062f\u064a\u062b</button></div>';
+  }
+
+  async function load(force) {
+    if (!host || busy) return;
+    busy = true;
+    host.innerHTML = '<div class="empty">\u062c\u0627\u0631\u064d \u0627\u0644\u062a\u062d\u0645\u064a\u0644\u2026</div>';
+    try {
+      var j = await readChannel(force);
+      var at = nowTime();
+      if (j.error === "no_session") {
+        host.innerHTML = paintState("\u0644\u0627\u0632\u0645 \u062a\u0633\u062c\u0644 \u062f\u062e\u0648\u0644", "\u0633\u062c\u0651\u0644 \u062f\u062e\u0648\u0644 \u0645\u0646 \u0641\u0648\u0642\u060c \u0648\u0628\u0639\u062f\u0647\u0627 \u0627\u0641\u062a\u062d \u0627\u0644\u062a\u0627\u0628 \u062f\u0647 \u062a\u0627\u0646\u064a.");
+      } else if (j.error === "needs_scope") {
+        host.innerHTML = paintState(
+          "\u0645\u062d\u062a\u0627\u062c \u0635\u0644\u0627\u062d\u064a\u0629 \u0625\u0636\u0627\u0641\u064a\u0629 \u0645\u0646 \u062a\u064a\u0643 \u062a\u0648\u0643",
+          "\u0627\u0644\u062d\u0633\u0627\u0628 \u0645\u0631\u0628\u0648\u0637\u060c \u0628\u0633 \u0627\u0644\u0635\u0644\u0627\u062d\u064a\u0627\u062a \u0627\u0644\u062d\u0627\u0644\u064a\u0629 \u0645\u0627\u0628\u062a\u0633\u0645\u062d\u0634 \u0646\u0642\u0631\u0627 \u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0642\u0646\u0627\u0629. \u0627\u0641\u0635\u0644 \u0627\u0644\u062d\u0633\u0627\u0628 \u0648\u0627\u0631\u0628\u0637\u0647 \u062a\u0627\u0646\u064a \u0628\u0639\u062f \u0645\u0627 \u062a\u0636\u064a\u0641 \u0627\u0644\u0635\u0644\u0627\u062d\u064a\u0627\u062a \u0641\u064a \u0628\u0648\u0627\u0628\u0629 \u0645\u0637\u0648\u0631\u064a \u062a\u064a\u0643 \u062a\u0648\u0643.",
+          (j.missing || []).map(function (m) { return "\u0646\u0627\u0642\u0635: " + m; })
         );
       } else if (j.error === "not_connected") {
-        body.innerHTML = head + paintState("الحساب مش مربوط", "اربط حساب تيك توك من الكارت اللي فوق، وبعدها ارجع للتاب ده.");
+        host.innerHTML = paintState("\u0627\u0644\u062d\u0633\u0627\u0628 \u0645\u0634 \u0645\u0631\u0628\u0648\u0637", "\u0627\u0631\u0628\u0637 \u062d\u0633\u0627\u0628 \u062a\u064a\u0643 \u062a\u0648\u0643 \u0645\u0646 \u0632\u0631 \u0627\u0644\u0631\u0628\u0637 \u0641\u0648\u0642\u060c \u0648\u0628\u0639\u062f\u0647\u0627 \u0627\u0631\u062c\u0639 \u0644\u0644\u062a\u0627\u0628 \u062f\u0647.");
       } else if (j.error === "needs_reauth") {
-        body.innerHTML = head + paintState("محتاج تعيد الربط", "تيك توك رفض تجديد الصلاحية. افصل الحساب من الكارت فوق واربطه من جديد.");
+        host.innerHTML = paintState("\u0645\u062d\u062a\u0627\u062c \u062a\u0639\u064a\u062f \u0627\u0644\u0631\u0628\u0637", "\u062a\u064a\u0643 \u062a\u0648\u0643 \u0631\u0641\u0636 \u062a\u062c\u062f\u064a\u062f \u0627\u0644\u0635\u0644\u0627\u062d\u064a\u0629. \u0627\u0641\u0635\u0644 \u0627\u0644\u062d\u0633\u0627\u0628 \u0648\u0627\u0631\u0628\u0637\u0647 \u0645\u0646 \u062c\u062f\u064a\u062f.");
       } else if (j.error) {
-        body.innerHTML = head + paintState(
-          "تيك توك مردّش بالأرقام",
-          "الطلب رجع بخطأ" + (j.code ? " (" + j.code + ")" : "") + (j.detail ? ": " + j.detail : "") + ". مافيش أرقام بتتعرض غير اللي جاية من تيك توك فعلاً.",
+        host.innerHTML = paintState(
+          "\u062a\u064a\u0643 \u062a\u0648\u0643 \u0645\u0631\u062f\u0651\u0634 \u0628\u0627\u0644\u0623\u0631\u0642\u0627\u0645",
+          "\u0627\u0644\u0637\u0644\u0628 \u0631\u062c\u0639 \u0628\u062e\u0637\u0623" + (j.code ? " (" + j.code + ")" : "") + (j.detail ? ": " + j.detail : "") + ". \u0645\u0627\u0641\u064a\u0634 \u0623\u0631\u0642\u0627\u0645 \u0628\u062a\u062a\u0639\u0631\u0636 \u063a\u064a\u0631 \u0627\u0644\u0644\u064a \u062c\u0627\u064a\u0629 \u0645\u0646 \u062a\u064a\u0643 \u062a\u0648\u0643 \u0641\u0639\u0644\u0627\u064b.",
           j.log_id ? ["log_id: " + j.log_id] : null
         );
       } else if (j.profile) {
         var vids = j.videos || [];
-        body.innerHTML = head + paintProfile(j.profile, j.scope, nowTime()) +
-          (vids.length ? paintChart(vids) + paintGapNote(j.profile, vids) + paintCompare(vids)
-                       : '<div class="empty">الحساب مربوط بس مفيش فيديوهات متاحة من تيك توك.</div>');
+        if (view === "recs") {
+          host.innerHTML = paintRecs(j.profile, vids, at);
+        } else if (vids.length) {
+          host.innerHTML = headBar("\u0627\u0644\u0635\u0644\u0627\u062d\u064a\u0627\u062a: " + (j.scope || "") + " \u00b7 \u0627\u062a\u0642\u0631\u0623 " + at) +
+            paintProfile(j.profile, j.scope, at) + paintChart(vids) + paintGapNote(j.profile, vids) + paintCompare(vids);
+        } else {
+          host.innerHTML = headBar(at) + paintProfile(j.profile, j.scope, at) +
+            '<div class="empty">\u0627\u0644\u062d\u0633\u0627\u0628 \u0645\u0631\u0628\u0648\u0637 \u0628\u0633 \u0645\u0641\u064a\u0634 \u0641\u064a\u062f\u064a\u0648\u0647\u0627\u062a \u0645\u062a\u0627\u062d\u0629 \u0645\u0646 \u062a\u064a\u0643 \u062a\u0648\u0643.</div>';
+        }
       } else {
-        body.innerHTML = head + paintState("رد غير متوقع", "السيرفر رجع رد مش معروف. جرّب تحديث.");
+        host.innerHTML = paintState("\u0631\u062f \u063a\u064a\u0631 \u0645\u062a\u0648\u0642\u0639", "\u0627\u0644\u0633\u064a\u0631\u0641\u0631 \u0631\u062c\u0639 \u0631\u062f \u0645\u0634 \u0645\u0639\u0631\u0648\u0641. \u062c\u0631\u0651\u0628 \u062a\u062d\u062f\u064a\u062b.");
       }
-      var btn = el("chanRefresh");
-      if (btn) btn.addEventListener("click", function () { load(); });
+      var btn = host.querySelector("#chanRefresh");
+      if (btn) btn.addEventListener("click", function () { load(true); });
     } catch (e) {
-      body.innerHTML = paintState("مش قادر أوصل للسيرفر", "اتأكد من النت وجرّب تاني.");
+      host.innerHTML = paintState("\u0645\u0634 \u0642\u0627\u062f\u0631 \u0623\u0648\u0635\u0644 \u0644\u0644\u0633\u064a\u0631\u0641\u0631", "\u0627\u062a\u0623\u0643\u062f \u0645\u0646 \u0627\u0644\u0646\u062a \u0648\u062c\u0631\u0651\u0628 \u062a\u0627\u0646\u064a.");
     } finally {
       busy = false;
     }
   }
 
   function boot() {
-    /* no tab of its own: the perf tab mounts it */
+    /* no tab of its own: the admin tab mounts it */
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
-  window.chanLoad = load;
-  window.ChannelNumbers = { mount: mount, reload: load };
+  window.chanLoad = function () { load(true); };
+  window.ChannelNumbers = {
+    mount: function (id) { mount(id, "perf"); },
+    recs: function (id) { mount(id, "recs"); },
+    reload: function () { load(true); }
+  };
 })();
