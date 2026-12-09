@@ -138,7 +138,7 @@
       { key: 'idea', label: 'فكرة محفوظة', done: ideas.length > 0, tab: 'ideas', count: ideas.length },
       { key: 'script', label: 'نسخة سكربت', done: scripts.length > 0, tab: 'scripts', count: scripts.length },
       { key: 'board', label: 'مشاهد', done: scenes.length > 0, tab: 'board', count: scenes.length },
-      { key: 'prod', label: 'مخرج واحد على الأقل', done: outs.some(function (o) { return o.status === 'generated' || o.status === 'approved'; }), tab: 'prod', count: outs.length },
+      { key: 'prod', label: 'مخرج واحد على الأقل', done: outs.some(function (o) { return o.status === 'generated' || o.status === 'approved'; }), tab: 'proj', count: outs.length },
       { key: 'pub', label: 'طلب نشر', done: pubs.length > 0, tab: 'appr', count: pubs.length }
     ];
   }
@@ -189,8 +189,8 @@
       { n: 3, title: 'الصوت الخام', tab: 'voice', state: STEP_STATE.voice, body: 'هترفع تسجيلك من الموبايل، والنظام ينضفه ويقص السكتات الطويلة ويفرغ الكلام.' },
       { n: 4, title: 'خطة المونتاج', tab: 'plan', state: STEP_STATE.plan, body: 'خطة مبنية على التسجيل الفعلي: لكل جزء توقيت ونص ومشهد ونوع فيجوال.' },
       { n: 5, title: 'المكتبة والأصول', tab: 'lib', state: 'partial', body: 'أصول الستوديو بمصادرها وتراخيصها، وبتتسجل جنب المشهد اللي محتاجها.' },
-      { n: 6, title: 'الإنتاج البصري', tab: 'prod', state: STEP_STATE.visuals, body: 'Muse للصور (صور بس على حسابه)، وFlow للحركة (حدود مجانية حوالي 5 مقاطع في اليوم، 8 ثواني، 720p).' },
-      { n: 7, title: 'التجميع والتصدير', tab: 'prod', state: STEP_STATE.assembly, body: 'مونتاج على تايم لاين واحدة وتصدير MP4 عمودي 1080×1920.' },
+      { n: 6, title: 'الإنتاج البصري', tab: 'proj', state: STEP_STATE.visuals, body: 'Muse للصور (صور بس على حسابه)، وFlow للحركة (حدود مجانية حوالي 5 مقاطع في اليوم، 8 ثواني، 720p).' },
+      { n: 7, title: 'التجميع والتصدير', tab: 'proj', state: STEP_STATE.assembly, body: 'مونتاج على تايم لاين واحدة وتصدير MP4 عمودي 1080×1920.' },
       { n: 8, title: 'المراجعة والموافقة', tab: 'appr', state: 'working', body: 'طلب نشر، موافقة المالك بملاحظة، وكل قرار بيتسجل في سجل العمليات.' },
       { n: 9, title: 'التسليم', tab: 'appr', state: STEP_STATE.delivery, body: 'باكدج التسليم: الفيديو، الصوت النظيف والأصلي، الترجمة، الثمبنيل، خطة المونتاج، والأصول بتراخيصها.' }
     ];
@@ -273,6 +273,8 @@
     html += '<div class="card"><div class="nm">' + esc(p.title) + '</div>' +
       '<div class="chips" style="margin-top:8px"><span class="chip st">' + esc(stageName(p.stage)) + '</span>' +
       '<span class="chip">آخر تحديث ' + esc(when(p.updated_at || p.created_at)) + '</span></div>' +
+      '<div class="row" style="margin-top:8px"><button class="btn sm" data-hub="tab" data-target="manage">تعديل وإدارة</button>' +
+      '<button class="btn sm ghost" data-pj="del" data-id="' + esc(p.id) + '">احذف المشروع</button></div>' +
       (p.seed ? '<div class="meta" style="margin-top:8px">' + esc(String(p.seed).slice(0, 220)) + '</div>' : '') + '</div>';
 
     var versions = byProj(C.scripts, p.id).slice().sort(function (x, y) { return Number(y.version) - Number(x.version); });
