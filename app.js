@@ -273,8 +273,9 @@
     return true;
   }
   async function remove(table, id) {
-    var res = await db.from(table).delete().eq('id', id);
+    var res = await db.from(table).delete().eq('id', id).select('id');
     if (res.error) { fail('delete ' + table, res.error); return null; }
+    if (!res.data || !res.data.length) { fail('delete ' + table, { message: 'الداتابيز رفضت الحذف — ناقص صلاحية delete على الجدول' }); return null; }
     return true;
   }
   function mmss1(v) {
