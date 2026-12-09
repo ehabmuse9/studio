@@ -188,7 +188,7 @@
   var startTab = initial ? initial.getAttribute('data-tab') : 'dash';
   if (VISIBLE && VISIBLE.indexOf(startTab) < 0) startTab = VISIBLE[0];
   var g0 = groupOf(startTab);
-  showGroup(g0, false);
+  showGroup(g0); /* يفتح أول تاب ظاهر بدل ما يفضل على الداشبورد */
 })();
 </script>
 </body>
