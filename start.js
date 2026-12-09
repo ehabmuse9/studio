@@ -49,6 +49,20 @@
     try { return await q(path); } catch (e) { C.errors.push(path.split('?')[0] + ': ' + e.message); return []; }
   }
 
+  /* الكتابة على Supabase — نفس توكن القراءة */
+  async function write(path, method, body) {
+    var h = headers();
+    h.Prefer = 'return=representation';
+    var r = await fetch(SB + '/rest/v1/' + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined });
+    var txt = await r.text();
+    if (!r.ok) throw new Error(txt.slice(0, 200) || (method + ' ' + path + ' ' + r.status));
+    try { return txt ? JSON.parse(txt) : null; } catch (e) { return null; }
+  }
+
+  /* حالة تاب المشروع */
+  var confirmDel = null;   /* مشروع مستني تأكيد الحذف */
+  var draft = null;        /* نسخة سكربت مفتوحة في المحرر قبل الحفظ */
+
   function toast(msg, bad) {
     var t = el('toast');
     if (!t) { return; }
@@ -85,9 +99,9 @@
     if (!token()) return false;
     C.errors = [];
     var res = await Promise.all([
-      tryq('projects?select=id,title,stage,seed,updated_at,created_at&order=updated_at.desc'),
+      tryq('projects?select=id,title,stage,seed,updated_at,created_at,script_hook,script_body,script_cta&order=updated_at.desc'),
       tryq('ideas?select=id,project_id,status'),
-      tryq('script_versions?select=id,project_id'),
+      tryq('script_versions?select=id,project_id,version,hook,body,cta,created_at&order=version.desc&limit=300'),
       tryq('scenes?select=id,project_id'),
       tryq('production_outputs?select=id,project_id,label,kind,status,drive_url'),
       tryq('publishing_requests?select=*&order=created_at.desc&limit=60'),
@@ -161,7 +175,9 @@
 
   function openTab(name) {
     var b = document.querySelector('nav.tabs button[data-tab="' + name + '"]');
-    if (b) { b.click(); return true; }
+    if (b && b.style.display !== 'none' && b.offsetParent !== null) { b.click(); return true; }
+    var f = document.querySelector('nav.tabs button[data-tab="proj"]');   /* التاب متخفي؟ نروح لقسم المشروع */
+    if (f) { f.click(); return true; }
     return false;
   }
 
@@ -242,6 +258,13 @@
     var html = '<h2 class="sec">المشروع</h2><div class="card"><label class="lbl">اختار المشروع</label>' +
       '<select id="hub_proj">' + opts + '</select></div>';
 
+    html += '<h2 class="sec">مشروع جديد</h2><div class="card">' +
+      '<label class="lbl">عنوان المشروع</label>' +
+      '<input id="pj_title" placeholder="مثال: ليه بننسى الكلام اللي اتعلمناه" />' +
+      '<label class="lbl">تفاصيل / بذرة الفكرة</label>' +
+      '<textarea id="pj_seed" rows="3" placeholder="اكتب الفكرة في سطرين"></textarea>' +
+      '<div class="row" style="margin-top:10px"><button class="btn pri" data-pj="new">أضف مشروع</button></div></div>';
+
     var p = proj();
     if (!p) { el('tab-proj').innerHTML = html + '<div class="card"><div class="empty">مفيش مشاريع لسه</div></div>'; return; }
 
@@ -251,6 +274,44 @@
       '<div class="chips" style="margin-top:8px"><span class="chip st">' + esc(stageName(p.stage)) + '</span>' +
       '<span class="chip">آخر تحديث ' + esc(when(p.updated_at || p.created_at)) + '</span></div>' +
       (p.seed ? '<div class="meta" style="margin-top:8px">' + esc(String(p.seed).slice(0, 220)) + '</div>' : '') + '</div>';
+
+    var versions = byProj(C.scripts, p.id).slice().sort(function (x, y) { return Number(y.version) - Number(x.version); });
+    var latest = versions[0] || null;
+    var cur = (draft && draft.project_id === p.id) ? draft
+      : { hook: (latest ? latest.hook : p.script_hook) || '', body: (latest ? latest.body : p.script_body) || '', cta: (latest ? latest.cta : p.script_cta) || '' };
+    var nextVer = versions.reduce(function (m, v) { return Math.max(m, Number(v.version) || 0); }, 0) + 1;
+
+    html += '<h2 class="sec">تعديل المشروع</h2><div class="card">' +
+      '<label class="lbl">العنوان</label><input id="pj_edit_title" value="' + esc(p.title || '') + '" />' +
+      '<label class="lbl">التفاصيل</label><textarea id="pj_edit_seed" rows="3">' + esc(p.seed || '') + '</textarea>' +
+      '<div class="row" style="margin-top:10px">' +
+      '<button class="btn pri" data-pj="save" data-id="' + esc(p.id) + '">حفظ التعديل</button>' +
+      '<button class="btn" data-pj="del" data-id="' + esc(p.id) + '">حذف المشروع</button></div></div>';
+
+    if (confirmDel === p.id) {
+      html += '<div class="card" style="border-color:#c2410c"><div class="nm">متأكد إنك عايز تمسح "' + esc(p.title || '') + '"؟</div>' +
+        '<div class="meta" style="margin-top:6px">الحذف نهائي: نسخ السكربت والمشاهد والمخرجات المرتبطة بالمشروع بتتمسح معاه.</div>' +
+        '<div class="row" style="margin-top:10px"><button class="btn" data-pj="delok" data-id="' + esc(p.id) + '">أيوه، امسح</button>' +
+        '<button class="btn" data-pj="delno">إلغاء</button></div></div>';
+    }
+
+    html += '<h2 class="sec">السكربت <span class="mini">· ' + (latest ? ('آخر نسخة ' + esc(String(latest.version))) : 'مفيش نسخة لسه') + '</span></h2><div class="card">' +
+      '<label class="lbl">الهوك (أول ثانيتين)</label><textarea id="pj_hook" rows="2">' + esc(cur.hook) + '</textarea>' +
+      '<label class="lbl">جسم السكربت</label><textarea id="pj_body" rows="9">' + esc(cur.body) + '</textarea>' +
+      '<label class="lbl">القفلة / CTA</label><textarea id="pj_cta" rows="2">' + esc(cur.cta) + '</textarea>' +
+      '<div class="row" style="margin-top:10px">' +
+      '<button class="btn pri" data-pj="script" data-id="' + esc(p.id) + '">احفظ نسخة ' + nextVer + '</button>' +
+      '<button class="btn" data-pj="vclear" data-id="' + esc(p.id) + '">جديد من الأول</button></div>' +
+      '<div class="mini" style="margin-top:8px">كل حفظ بيعمل نسخة جديدة — النسخ القديمة بتفضل محفوظة تحت ومفيش حاجة بتتمسح.</div></div>';
+
+    html += '<h2 class="sec">النسخ المحفوظة <span class="mini">· ' + versions.length + '</span></h2><div class="card list">';
+    if (!versions.length) html += '<div class="empty">مفيش نسخ محفوظة على المشروع ده</div>';
+    versions.forEach(function (v) {
+      html += '<div class="it"><div class="body"><div class="nm">نسخة ' + esc(String(v.version)) + '</div>' +
+        '<div class="chips"><span class="chip">' + esc(when(v.created_at)) + '</span><span class="chip">' + String(v.body || '').length + ' حرف</span></div>' +
+        '<div class="row" style="margin-top:6px"><button class="btn sm" data-pj="vopen" data-id="' + esc(v.id) + '">افتح في المحرر</button></div></div></div>';
+    });
+    html += '</div>';
 
     html += '<h2 class="sec">المهام المكتملة</h2><div class="card"><div class="chips">' +
       list.map(function (s) {
@@ -361,6 +422,70 @@
     try { renderAppr(); } catch (e) {}
   }
 
+  /* ------------------------------------------------ الكتابة في تاب المشروع */
+  async function pjAct(a, id) {
+    if (a === 'new') {
+      var title = (el('pj_title').value || '').trim();
+      if (!title) { toast('اكتب عنوان المشروع', true); return; }
+      var made = await write('projects', 'POST', { title: title, seed: ((el('pj_seed').value || '').trim() || null), stage: 'backlog', win: 'mobile' });
+      var nid = made && made[0] ? made[0].id : null;
+      if (nid) { try { localStorage.setItem('studio.sel', nid); } catch (e) {} }
+      await load(); renderAll();
+      toast('المشروع اتعمل');
+      return;
+    }
+    if (a === 'save') {
+      var ttl = (el('pj_edit_title').value || '').trim();
+      if (!ttl) { toast('العنوان مينفعش يبقى فاضي', true); return; }
+      await write('projects?id=eq.' + encodeURIComponent(id), 'PATCH',
+        { title: ttl, seed: ((el('pj_edit_seed').value || '').trim() || null), updated_at: new Date().toISOString() });
+      await load(); renderAll();
+      toast('التعديل اتحفظ');
+      return;
+    }
+    if (a === 'del') { confirmDel = id; renderProj(); return; }
+    if (a === 'delno') { confirmDel = null; renderProj(); return; }
+    if (a === 'delok') {
+      await write('projects?id=eq.' + encodeURIComponent(id), 'DELETE', null);
+      confirmDel = null; draft = null;
+      try { if (localStorage.getItem('studio.sel') === id) localStorage.removeItem('studio.sel'); } catch (e) {}
+      await load(); renderAll();
+      toast('المشروع اتمسح');
+      return;
+    }
+    if (a === 'vclear') { draft = { project_id: id, hook: '', body: '', cta: '' }; renderProj(); return; }
+    if (a === 'vopen') {
+      var v = C.scripts.filter(function (x) { return x.id === id; })[0];
+      if (!v) { toast('النسخة دي مش موجودة', true); return; }
+      draft = { project_id: v.project_id, hook: v.hook || '', body: v.body || '', cta: v.cta || '' };
+      renderProj();
+      toast('نسخة ' + v.version + ' اتفتحت في المحرر — احفظ لو عايز تحتفظ بيها');
+      return;
+    }
+    if (a === 'script') {
+      var hook = (el('pj_hook').value || '').trim(), body = (el('pj_body').value || '').trim(), cta = (el('pj_cta').value || '').trim();
+      if (!hook && !body && !cta) { toast('اكتب السكربت الأول', true); return; }
+      var vs = C.scripts.filter(function (x) { return x.project_id === id; });
+      var next = vs.reduce(function (m, x) { return Math.max(m, Number(x.version) || 0); }, 0) + 1;
+      await write('script_versions', 'POST', { project_id: id, version: next, hook: hook, body: body, cta: cta, source: 'manual' });
+      await write('projects?id=eq.' + encodeURIComponent(id), 'PATCH',
+        { script_hook: hook, script_body: body, script_cta: cta, updated_at: new Date().toISOString() });
+      draft = null;
+      await load(); renderAll();
+      toast('نسخة ' + next + ' اتحفظت');
+      return;
+    }
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-pj]') : null;
+    if (!t) return;
+    e.preventDefault();
+    pjAct(t.getAttribute('data-pj'), t.getAttribute('data-id')).catch(function (err) {
+      toast('فشل: ' + String((err && err.message) || err).slice(0, 140), true);
+    });
+  });
+
   /* ------------------------------------------------ wiring */
   document.addEventListener('click', function (e) {
     var t = e.target.closest ? e.target.closest('[data-hub]') : null;
@@ -386,6 +511,7 @@
   document.addEventListener('change', function (e) {
     if (e.target && e.target.id === 'hub_proj') {
       try { localStorage.setItem('studio.sel', e.target.value); } catch (err) {}
+      draft = null; confirmDel = null;
       renderAll();
     }
   });
