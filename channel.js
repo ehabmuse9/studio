@@ -415,9 +415,8 @@
     return j;
   }
 
-  function headBar(at) {
-    return '<div style="display:flex;justify-content:space-between;align-items:center;margin:0 4px 10px">' +
-      '<div class="mini">' + esc(at) + '</div>' +
+  function headBar() {
+    return '<div style="display:flex;justify-content:flex-end;margin:0 4px 10px">' +
       '<button class="btn sm ghost" id="chanRefresh">\u062a\u062d\u062f\u064a\u062b</button></div>';
   }
 
@@ -451,10 +450,9 @@
         if (view === "recs") {
           host.innerHTML = paintRecs(j.profile, vids, at);
         } else if (vids.length) {
-          host.innerHTML = headBar("\u0627\u0644\u0635\u0644\u0627\u062d\u064a\u0627\u062a: " + (j.scope || "") + " \u00b7 \u0627\u062a\u0642\u0631\u0623 " + at) +
-            paintProfile(j.profile, j.scope, at) + paintChart(vids) + paintGapNote(j.profile, vids) + paintCompare(vids);
+          host.innerHTML = headBar() + paintProfile(j.profile, j.scope, at) + paintChart(vids) + paintGapNote(j.profile, vids) + paintCompare(vids);
         } else {
-          host.innerHTML = headBar(at) + paintProfile(j.profile, j.scope, at) +
+          host.innerHTML = headBar() + paintProfile(j.profile, j.scope, at) +
             '<div class="empty">\u0627\u0644\u062d\u0633\u0627\u0628 \u0645\u0631\u0628\u0648\u0637 \u0628\u0633 \u0645\u0641\u064a\u0634 \u0641\u064a\u062f\u064a\u0648\u0647\u0627\u062a \u0645\u062a\u0627\u062d\u0629 \u0645\u0646 \u062a\u064a\u0643 \u062a\u0648\u0643.</div>';
         }
       } else {
