@@ -1198,6 +1198,8 @@
 
   function journey() {
     var box = el('journey'); if (!box) return;
+    /* الشريط ده بتاع المشروع بس — مش يفضل معلق فوق كل صفحة */
+    if (S.tab !== 'proj') { box.innerHTML = ''; return; }
     var pid = S.sel;
     var takes = (S.takes || []).filter(function (t) { return t.project_id === pid; });
     var plans = (S.plans || []).filter(function (p) { return p.project_id === pid; })
